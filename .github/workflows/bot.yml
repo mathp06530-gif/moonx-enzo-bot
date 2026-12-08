@@ -1,0 +1,72 @@
+name: Bot ENZO TREND
+
+on:
+  schedule:
+    # GitHub ne permet pas mieux que toutes les 5 minutes. L'heure est UTC.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = simulation, false = ordres réels. Vide = variable DRY_RUN du dépôt, sinon réel."
+        required: false
+        type: string
+        default: ""
+      force_strategy:
+        description: "Forcer l'analyse stratégie même sans nouvelle bougie 4h"
+        required: false
+        type: boolean
+        default: false
+
+# Un seul passage à la fois. Le passage en cours finit ; un seul autre attend.
+concurrency:
+  group: enzo-trend-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Lancer ENZO TREND
+        env:
+          MOONX_MCP_URL: ${{ secrets.MOONX_MCP_URL }}
+          # Variable absente ou vide → false → trading réel.
+          # Sur le cron, github.event.inputs n'existe pas : on ne le lit que lors d'un lancement manuel.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run || vars.DRY_RUN || 'false' }}
+          MODE: ${{ vars.MODE || 'BOOSTER' }}
+          MIN_NOTIONAL_USDT: ${{ vars.MIN_NOTIONAL_USDT }}
+          FORCE_STRATEGY: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force_strategy == true && 'true' || 'false' }}
+          PYTHONUNBUFFERED: "1"
+        run: python -m bot.main --once
+
+      - name: Enregistrer l'état et le journal
+        if: always()
+        run: |
+          git config user.name "enzo-trend-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/state.json logs/journal.md
+          if [ -f logs/formes-premier-run.json ]; then
+            git add logs/formes-premier-run.json
+          fi
+          if git diff --cached --quiet; then
+            echo "Aucun changement d'état."
+          else
+            git commit -m "chore: mise à jour de l'état du bot [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

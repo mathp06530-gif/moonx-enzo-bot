@@ -1,0 +1,1050 @@
+"""Un passage du bot : contrôle des stops, puis stratégie si une bougie 4h s'est close."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from bot.config import COINS, Config
+from bot.execution import (
+    close_full,
+    open_protected,
+    protect_filled,
+    rescue_unconfirmed,
+)
+from bot.indicators import atr_wilder, ema_last
+from bot.journal import (
+    append_section,
+    close_line,
+    coin_line,
+    fmt_num,
+    now_heading,
+    order_line,
+    sizing_line,
+)
+from bot.mcp_client import MoonXError, ToolError
+from bot.parsing import (
+    Candle,
+    CapitalInfo,
+    ClosedTrade,
+    LivePosition,
+    PositionsRead,
+    StopOrdersRead,
+    is_unknown_symbol_error,
+    parse_candles,
+    parse_capital,
+    parse_min_notional_text,
+    parse_positions,
+    parse_price,
+    parse_stop_orders,
+    parse_trade_history,
+    round_price,
+    round_usdt,
+)
+from bot.safety_check import assess_stop, exit_was_stop
+from bot.shapes import ShapeLog, describe_shape
+from bot.sizing import size_position
+from bot.state_store import save_state
+from bot.strategy import (
+    decide,
+    is_candle_closed,
+    latest_closed_open_ms,
+    should_run_strategy,
+    stop_is_valid,
+    stop_price,
+    trend_from_emas,
+)
+
+Sleeper = Callable[[float], None]
+_SIDE_FR = {"long": "Long", "short": "Short"}
+_TREND_FR = {"haussiere": "H", "baissiere": "B", "neutre": "N"}
+
+
+@dataclass
+class Analysis:
+    close: float
+    ema50: float
+    ema200: float
+    atr: float
+    distance: float
+    trend: str
+    open_ms: int
+
+
+@dataclass
+class CycleResult:
+    exit_code: int
+    safety_lines: list[str] = field(default_factory=list)
+    strategy_lines: list[str] = field(default_factory=list)
+
+
+def run_cycle(
+    client: Any,
+    state: dict,
+    cfg: Config,
+    *,
+    dry_run: bool,
+    force: bool = False,
+    now_ms: int | None = None,
+    sleeper: Sleeper | None = None,
+    read_attempts: int = 3,
+) -> CycleResult:
+    """Retourne 1 seulement pour une erreur nouvelle, afin que GitHub prévienne le propriétaire."""
+    moment = now_ms if now_ms is not None else int(time.time() * 1000)
+    pause = sleeper or time.sleep
+    errors: list[str] = []
+    safety_lines: list[str] = []
+    strategy_lines: list[str] = []
+    shapes = ShapeLog()
+    log_shapes = not bool(state.get("shapes_logged"))
+    state["mode"] = cfg.mode
+
+    def fail(message: str) -> None:
+        logging.error(message)
+        errors.append(message)
+
+    account_raw = _invoke(client, "get_account_overview", {}, shapes, log_shapes, fail)
+    positions_raw = _invoke(
+        client, "list_futures_positions", {"mode": "futures"}, shapes, log_shapes, fail
+    )
+    orders_raw = _invoke(
+        client, "list_futures_tp_sl_orders", {"status": "active"}, shapes, log_shapes, fail
+    )
+    description_min = _read_published_minimum(client, shapes, log_shapes)
+
+    if account_raw is None or positions_raw is None or orders_raw is None:
+        fail("Lecture du compte interrompue. Aucun ordre envoyé.")
+        return _finish(cfg, state, shapes, log_shapes, errors, safety_lines, strategy_lines, None, dry_run, moment)
+
+    positions = parse_positions(positions_raw)
+    if not positions.ok:
+        fail(
+            "POSITIONS ILLISIBLES : "
+            + (positions.error or "forme inattendue")
+            + ". Aucun ordre envoyé (une position manuelle pourrait être touchée par erreur)."
+        )
+        _log_shape("list_futures_positions", positions_raw)
+        return _finish(cfg, state, shapes, log_shapes, errors, safety_lines, strategy_lines, None, dry_run, moment)
+
+    orders = parse_stop_orders(orders_raw)
+    if not orders.ok:
+        fail(
+            "ORDRES TP/SL ILLISIBLES : "
+            + (orders.error or "forme inattendue")
+            + ". Aucun stop modifié tant que la liste n'est pas claire."
+        )
+        _log_shape("list_futures_tp_sl_orders", orders_raw)
+
+    capital_parsed = parse_capital(account_raw)
+    capital: CapitalInfo | None = capital_parsed.value if capital_parsed.ok else None
+    if capital is None:
+        fail(
+            "CAPITAL ILLISIBLE : "
+            + (capital_parsed.error or "forme inattendue")
+            + ". Aucune ouverture. Forme : "
+            + json.dumps(describe_shape(account_raw), ensure_ascii=False)
+        )
+    else:
+        logging.info(
+            "Capital futures %s USDT retenu via %s. Marge libre lue : %s. "
+            "Disponible unifié futures : %s.",
+            fmt_num(capital.total),
+            capital.formula,
+            "inconnue" if capital.free_margin is None else fmt_num(capital.free_margin),
+            "absent"
+            if capital.unified_futures_available is None
+            else fmt_num(capital.unified_futures_available),
+        )
+
+    _resume_pending_open(client, state, positions, dry_run, pause, read_attempts, safety_lines, fail)
+    _restore_reappeared(state, positions.positions)
+    _reconcile_closed(client, state, positions.positions, shapes, log_shapes, safety_lines, fail)
+    _rescue_open_protections(client, state, dry_run, pause, read_attempts, safety_lines, fail)
+
+    if orders.ok:
+        _safety_check(client, state, positions.positions, orders, dry_run, safety_lines, fail)
+    else:
+        logging.error("Contrôle des stops sauté : liste TP/SL illisible.")
+
+    candle_book, latest = _load_candles(client, state, moment, shapes, log_shapes, fail)
+    run_all = should_run_strategy(
+        state.get("last_processed_4h_candle_ts"), latest, force=force
+    )
+    retry = [coin for coin in state.get("retry_coins", []) if coin in COINS]
+    if run_all:
+        targets = list(COINS)
+    elif retry and latest is not None:
+        targets = retry
+        logging.info("Nouvel essai pour : %s", ", ".join(targets))
+    else:
+        targets = []
+        if latest is None:
+            fail("Aucune bougie 4h exploitable. Stratégie non exécutée.")
+        else:
+            logging.info(
+                "Pas de nouvelle bougie 4h close depuis %s. Stratégie non exécutée.",
+                _fmt_ms(state.get("last_processed_4h_candle_ts")),
+            )
+
+    if targets and latest is not None:
+        if capital is None:
+            logging.error("Stratégie sans ouverture : capital illisible. Les clôtures d'inversion restent possibles.")
+        failed: list[str] = []
+        for coin in targets:
+            coin_failed = _trade_coin(
+                client,
+                state,
+                cfg,
+                coin=coin,
+                candles=candle_book.get(coin),
+                candle_error=candle_book.get(f"{coin}:erreur"),
+                positions=positions.positions,
+                capital=capital,
+                positions_meta=positions,
+                description_min=description_min,
+                latest=latest,
+                dry_run=dry_run,
+                moment=moment,
+                shapes=shapes,
+                log_shapes=log_shapes,
+                lines=strategy_lines,
+                fail=fail,
+                sleeper=pause,
+                read_attempts=read_attempts,
+            )
+            if coin_failed:
+                failed.append(coin)
+        if run_all:
+            state["retry_coins"] = failed
+            state["last_processed_4h_candle_ts"] = latest
+        else:
+            untouched = [coin for coin in retry if coin not in targets]
+            state["retry_coins"] = untouched + failed
+        if strategy_lines:
+            prefix = [
+                ("SIMULATION : aucun ordre envoyé." if dry_run else "TRADING RÉEL."),
+                f"Bougie 4h ouverte le {_fmt_ms(latest)}.",
+            ]
+            if capital is not None:
+                prefix.append(
+                    f"Capital {fmt_num(capital.total)} USDT ({capital.formula}). "
+                    f"Mode {cfg.mode}, R = {fmt_num(cfg.risk * 100)} %."
+                )
+            strategy_lines[:0] = prefix
+
+    return _finish(
+        cfg, state, shapes, log_shapes, errors, safety_lines, strategy_lines, latest, dry_run, moment
+    )
+
+
+def _invoke(client, name: str, arguments: dict, shapes: ShapeLog, enabled: bool, fail) -> Any | None:
+    try:
+        payload = client.call_tool(name, arguments)
+    except (MoonXError, ToolError) as exc:
+        if enabled:
+            shapes.record(name, None, error=str(exc)[:400])
+        fail(f"{name} a échoué : {exc}")
+        return None
+    if enabled:
+        shapes.record(name, payload)
+    return payload
+
+
+def _read_published_minimum(client, shapes: ShapeLog, enabled: bool) -> float | None:
+    try:
+        payload = client.list_tools()
+    except (MoonXError, ToolError, AttributeError) as exc:
+        logging.info("Liste des outils illisible, minimum d'ordre non publié (%s).", exc)
+        return None
+    if enabled:
+        shapes.record("tools/list", payload)
+    texts: list[str] = []
+    tools = payload.get("tools") if isinstance(payload, dict) else None
+    if not isinstance(tools, list):
+        return None
+    for tool in tools:
+        if isinstance(tool, dict) and isinstance(tool.get("description"), str):
+            texts.append(tool["description"])
+    found = parse_min_notional_text("\n".join(texts))
+    if found is not None:
+        logging.info("Minimum de notionnel lu dans la description des outils : %s USDT.", fmt_num(found))
+    return found
+
+
+def _resume_pending_open(client, state, positions: PositionsRead, dry_run, sleeper, attempts, lines, fail) -> None:
+    pending = state.get("pending_open")
+    if not isinstance(pending, dict):
+        return
+    coin = pending.get("coin")
+    side = pending.get("side")
+    known = set(pending.get("known_position_ids") or [])
+    logging.error("Ouverture en attente retrouvée pour %s. Aucun second ordre : on cherche la position déjà créée.", coin)
+    if dry_run:
+        fail(f"{coin} : ouverture en attente, mais le passage est en simulation. Ordre non renvoyé.")
+        return
+    matches = [
+        position
+        for position in positions.positions
+        if position.position_id not in known and position.coin == coin and position.side == side
+    ]
+    if len(matches) != 1:
+        fail(
+            f"{coin} : ouverture en attente, {len(matches)} position(s) correspondante(s). "
+            "On n'en choisit pas une au hasard et on n'envoie pas un nouvel ordre."
+        )
+        return
+    distance = pending.get("D")
+    leverage = pending.get("leverage")
+    margin = pending.get("margin")
+    notional = pending.get("notional")
+    if not all(isinstance(value, (int, float)) for value in (distance, leverage, margin, notional)):
+        fail(f"{coin} : ouverture en attente illisible. Position non adoptée.")
+        return
+    result = protect_filled(
+        client,
+        matches[0],
+        coin=str(coin),
+        side=str(side),
+        distance=float(distance),
+        leverage=int(leverage),
+        margin=float(margin),
+        notional=float(notional),
+        sleeper=sleeper,
+        read_attempts=attempts,
+    )
+    state["pending_open"] = None
+    _store_open_result(state, str(coin), result, lines, fail)
+
+
+def _restore_reappeared(state: dict, positions: list[LivePosition]) -> None:
+    live_ids = {position.position_id: position for position in positions}
+    for coin, review in list(state.get("pending_close_reviews", {}).items()):
+        tracked = review.get("tracked")
+        pid = review.get("positionId")
+        if isinstance(tracked, dict) and pid in live_ids and coin not in state["positions"]:
+            state["positions"][coin] = tracked
+            del state["pending_close_reviews"][coin]
+            logging.info("%s : la position %s est réapparue, le suivi reprend.", coin, pid)
+
+
+def _reconcile_closed(client, state, positions, shapes, log_shapes, lines, fail) -> None:
+    live_ids = {position.position_id for position in positions}
+    for coin, tracked in list(state.get("positions", {}).items()):
+        pid = tracked.get("positionId")
+        if not pid or pid in live_ids:
+            continue
+        if tracked.get("sl_confirmed") is False:
+            continue
+        outcome, trade = _find_trade(client, pid, shapes, log_shapes)
+        state["positions"].pop(coin, None)
+        if outcome != "found" or trade is None:
+            state["pending_close_reviews"][coin] = {
+                "positionId": pid,
+                "tracked": tracked,
+                "since": _utc_now(),
+            }
+            message = (
+                f"{coin} : position {pid} absente, motif de sortie illisible. "
+                "Pas de nouvelle position sur cette crypto tant que ce n'est pas clair."
+            )
+            fail(message)
+            lines.append(message)
+            continue
+        was_stop = exit_was_stop(tracked.get("side", ""), trade.exit_price, tracked.get("sl"), trade.status)
+        if was_stop is None:
+            state["pending_close_reviews"][coin] = {
+                "positionId": pid,
+                "tracked": tracked,
+                "since": _utc_now(),
+            }
+            message = f"{coin} : sortie trouvée mais on ne sait pas si c'est le stop. Nouvelle entrée bloquée."
+            fail(message)
+            lines.append(message)
+            continue
+        if was_stop:
+            state["stop_blocks"][coin] = tracked.get("side")
+            lines.append(close_line(coin, "Stop", trade.realized_pnl))
+            logging.info("%s : sortie au stop, sens %s bloqué jusqu'au croisement inverse.", coin, tracked.get("side"))
+        else:
+            lines.append(close_line(coin, "Sortie hors stop", trade.realized_pnl))
+            logging.info("%s : position disparue hors stop, pas de blocage.", coin)
+
+
+def _find_trade(client, position_id: str, shapes: ShapeLog, log_shapes: bool) -> tuple[str, ClosedTrade | None]:
+    recorded = False
+    for offset in (0, 200, 400):
+        try:
+            payload = client.call_tool(
+                "get_futures_trade_history",
+                {"limit": 200, "offset": offset, "mode": "futures"},
+            )
+        except (MoonXError, ToolError) as exc:
+            logging.error("Historique futures illisible : %s", exc)
+            return "unreadable", None
+        if log_shapes and not recorded:
+            shapes.record("get_futures_trade_history", payload)
+            recorded = True
+        parsed = parse_trade_history(payload)
+        if not parsed.ok:
+            logging.error("Historique futures refusé : %s", parsed.error)
+            return "unreadable", None
+        trades: list[ClosedTrade] = parsed.value
+        for trade in trades:
+            if trade.position_id == position_id:
+                return "found", trade
+        if not trades:
+            break
+    return "missing", None
+
+
+def _rescue_open_protections(client, state, dry_run, sleeper, attempts, lines, fail) -> None:
+    for coin, tracked in list(state.get("positions", {}).items()):
+        if tracked.get("sl_confirmed") is not False:
+            continue
+        outcome = rescue_unconfirmed(
+            client, tracked, dry_run=dry_run, sleeper=sleeper, read_attempts=attempts
+        )
+        if outcome == "closed":
+            state["positions"].pop(coin, None)
+            lines.append(f"{coin} : position fermée, le stop n'avait pas été confirmé")
+        elif outcome == "ok":
+            lines.append(f"{coin} : stop finalement confirmé")
+        elif outcome == "simulated":
+            lines.append(f"{coin} : SIMULATION, protection inachevée non modifiée")
+        else:
+            fail(f"{coin} : stop toujours non confirmé et fermeture non vérifiée")
+
+
+def _safety_check(client, state, positions, orders: StopOrdersRead, dry_run, lines, fail) -> None:
+    live = {position.position_id: position for position in positions}
+    order_sls: dict[str, list[float]] = {}
+    for order in orders.orders:
+        if order.stop_loss is not None:
+            order_sls.setdefault(order.position_id, []).append(order.stop_loss)
+    manual_coins = _manual_coins(state, positions)
+    for coin, tracked in list(state.get("positions", {}).items()):
+        if coin in manual_coins:
+            logging.info("%s : position manuelle aussi présente, contrôle de stop non touché.", coin)
+            continue
+        if tracked.get("sl_confirmed") is False:
+            continue
+        pid = tracked.get("positionId")
+        live_position = live.get(pid)
+        if live_position is None:
+            continue
+        recorded = tracked.get("sl")
+        entry = tracked.get("entry")
+        side = tracked.get("side")
+        if not isinstance(recorded, (int, float)) or not isinstance(entry, (int, float)) or side not in {"long", "short"}:
+            fail(f"{coin} : stop enregistré illisible, rien n'est envoyé")
+            continue
+        if not stop_is_valid(side, float(entry), float(recorded)):
+            fail(f"{coin} : stop enregistré incohérent avec l'entrée, rien n'est envoyé")
+            continue
+        assessment = assess_stop(float(recorded), live_position.stop_loss, order_sls.get(pid, []), True)
+        if assessment.status == "ok":
+            continue
+        if assessment.status == "unknown":
+            fail(f"{coin} : {assessment.message}")
+            continue
+        logging.error("%s : %s. Repose du stop à %s.", coin, assessment.message, fmt_num(float(recorded)))
+        if dry_run:
+            lines.append(f"SIMULATION — {coin}, Prix du SL qui serait reposé {fmt_num(float(recorded))}")
+            continue
+        try:
+            client.call_tool(
+                "set_futures_tp_sl",
+                {
+                    "positionId": pid,
+                    "stopLossPrice": float(recorded),
+                    "stopLossCloseFraction": 100,
+                },
+            )
+        except (MoonXError, ToolError) as exc:
+            fail(f"{coin} : impossible de reposer le stop ({exc})")
+            continue
+        lines.append(f"{coin}, Prix du SL reposé {fmt_num(float(recorded))}")
+
+
+def _load_candles(client, state, now_ms, shapes, log_shapes, fail) -> tuple[dict, int | None]:
+    book: dict[str, Any] = {}
+    latests: list[int] = []
+    for coin in COINS:
+        candles, error = _fetch_candles(client, state, coin, shapes, log_shapes)
+        if error or candles is None:
+            book[f"{coin}:erreur"] = error or "bougies illisibles"
+            fail(f"{coin} : bougies illisibles ({error}). Aucun ordre sur cette crypto.")
+            continue
+        closed_open = latest_closed_open_ms([candle.open_ms for candle in candles], now_ms)
+        if closed_open is None:
+            book[f"{coin}:erreur"] = "aucune bougie 4h close"
+            fail(f"{coin} : aucune bougie 4h close. Aucun ordre.")
+            continue
+        book[coin] = candles
+        latests.append(closed_open)
+    if not latests:
+        return book, None
+    latest = max(latests)
+    return book, latest
+
+
+def _fetch_candles(client, state, coin: str, shapes: ShapeLog, log_shapes: bool):
+    saved = state.get("symbols", {}).get(coin)
+    candidates = [saved] if isinstance(saved, str) and saved else [coin, f"{coin}USDT"]
+    last_error = "bougies indisponibles"
+    for index, symbol in enumerate(candidates):
+        try:
+            payload = client.call_tool(
+                "get_candles", {"symbol": symbol, "interval": "4h", "limit": 500}
+            )
+        except (MoonXError, ToolError) as exc:
+            last_error = str(exc)
+            if index == 0 and len(candidates) > 1 and is_unknown_symbol_error(last_error):
+                logging.info("%s : symbole %s refusé, essai en %sUSDT.", coin, symbol, coin)
+                continue
+            return None, last_error
+        if log_shapes:
+            shapes.record("get_candles", payload)
+        parsed = parse_candles(payload)
+        if not parsed.ok:
+            _log_shape(f"get_candles {symbol}", payload)
+            return None, parsed.error or "forme de bougies inattendue"
+        state.setdefault("symbols", {})[coin] = symbol
+        return parsed.value, None
+    return None, last_error
+
+
+def _trade_coin(
+    client,
+    state,
+    cfg: Config,
+    *,
+    coin: str,
+    candles: list[Candle] | None,
+    candle_error: str | None,
+    positions: list[LivePosition],
+    capital: CapitalInfo | None,
+    positions_meta: PositionsRead,
+    description_min: float | None,
+    latest: int,
+    dry_run: bool,
+    moment: int,
+    shapes: ShapeLog,
+    log_shapes: bool,
+    lines: list[str],
+    fail,
+    sleeper: Sleeper,
+    read_attempts: int,
+) -> bool:
+    """Retourne True si la crypto doit être réessayée (erreur technique)."""
+    if candle_error or candles is None:
+        lines.append(f"[{coin}] | bougies illisibles ({candle_error}). Aucun ordre.")
+        return True
+    closed_times = [candle.open_ms for candle in candles if is_candle_closed(candle.open_ms, moment)]
+    if not closed_times or max(closed_times) != latest:
+        lines.append(f"[{coin}] | bougies pas alignées sur la dernière clôture 4h. Aucun ordre.")
+        fail(f"{coin} : horodatage 4h différent des autres cryptos. Aucun ordre.")
+        return True
+    analysis, analysis_error = _analyze(candles, moment)
+    if analysis_error or analysis is None:
+        lines.append(f"[{coin}] | indicateurs refusés ({analysis_error}). Aucun ordre.")
+        fail(f"{coin} : {analysis_error}")
+        return True
+
+    review = state.get("pending_close_reviews", {}).get(coin)
+    if isinstance(review, dict):
+        resolved = _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail)
+        if not resolved:
+            lines.append(coin_line(
+                coin, analysis.close, analysis.ema50, analysis.ema200, _TREND_FR[analysis.trend],
+                analysis.atr, analysis.distance, "En attente", bool(state.get("stop_blocks", {}).get(coin)),
+                "Rien",
+            ))
+            lines.append(f"{coin} : motif de la dernière sortie encore inconnu, pas de nouvel ordre.")
+            return True
+
+    manual = _manual_on_coin(state, positions, coin)
+    tracked = state.get("positions", {}).get(coin)
+    position_side = tracked.get("side") if isinstance(tracked, dict) else None
+    if manual:
+        identifiants = ", ".join(position.position_id for position in manual)
+        lines.append(coin_line(
+            coin, analysis.close, analysis.ema50, analysis.ema200, _TREND_FR[analysis.trend],
+            analysis.atr, analysis.distance, "Manuelle", bool(state.get("stop_blocks", {}).get(coin)),
+            "Rien",
+        ))
+        lines.append(
+            f"{coin} : position manuelle détectée ({identifiants}), crypto ignorée. "
+            "Aucun ordre, aucun stop modifié."
+        )
+        logging.info("%s : position manuelle %s, crypto ignorée.", coin, identifiants)
+        return False
+
+    if isinstance(tracked, dict) and position_side not in {"long", "short", None}:
+        fail(f"{coin} : sens enregistré illisible. Aucun ordre.")
+        return True
+
+    decision = decide(
+        analysis.trend,  # type: ignore[arg-type]
+        position_side,
+        state.get("stop_blocks", {}).get(coin),
+        manual=False,
+    )
+    action_label = {"rien": "Rien", "ouvrir": "Ouverture", "retourner": "Retournement", "ignorer_manuel": "Rien"}[
+        decision.action
+    ]
+    if decision.action == "ouvrir":
+        # L'action affichée passe à Rien si l'ordre est finalement sauté.
+        action_label = "Ouverture"
+    lines.append(coin_line(
+        coin, analysis.close, analysis.ema50, analysis.ema200, _TREND_FR[analysis.trend],
+        analysis.atr, analysis.distance,
+        _SIDE_FR.get(position_side, "Aucune"),
+        bool(state.get("stop_blocks", {}).get(coin)),
+        action_label if decision.action != "rien" else "Rien",
+    ))
+
+    if decision.action == "rien":
+        logging.info("%s : %s", coin, decision.reason)
+        return False
+
+    if decision.action == "retourner" and isinstance(tracked, dict):
+        closed_ok = _close_for_reversal(
+            client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail
+        )
+        if not closed_ok:
+            return True
+        position_side = None
+
+    if decision.open_side is None:
+        return False
+    if decision.clear_block:
+        state.get("stop_blocks", {}).pop(coin, None)
+        logging.info("%s : blocage levé, la tendance a croisé dans l'autre sens.", coin)
+    if capital is None:
+        lines.append(f"{coin}, Décision Sauté : capital illisible")
+        return True
+    if positions_meta.margin_unknown:
+        lines.append(sizing_line(coin, None, None, "Sauté : marge"))
+        lines.append(f"{coin} : marge d'une position du compte illisible, plafond 80 % invérifiable.")
+        fail(f"{coin} : marge illisible sur le compte, ouverture sautée.")
+        return True
+    opened = _open_new(
+        client, state, cfg, coin, decision.open_side, analysis, capital, positions,
+        description_min, dry_run, shapes, log_shapes, lines, fail, sleeper, read_attempts,
+    )
+    return opened == "retry"
+
+
+def _analyze(candles: list[Candle], now_ms: int) -> tuple[Analysis | None, str | None]:
+    closed = [candle for candle in candles if is_candle_closed(candle.open_ms, now_ms)]
+    if len(closed) < 200:
+        return None, f"seulement {len(closed)} bougies closes, 200 minimum pour l'EMA200"
+    closes = [candle.close for candle in closed]
+    try:
+        ema50 = ema_last(closes, 50)
+        ema200 = ema_last(closes, 200)
+        atr = atr_wilder([candle.high for candle in closed], [candle.low for candle in closed], closes, 20)
+    except ValueError as exc:
+        return None, str(exc)
+    last = closed[-1]
+    if last.close <= 0 or atr <= 0:
+        return None, "ATR ou clôture nulle : pas d'ordre"
+    distance = 4.0 * atr / last.close
+    return Analysis(last.close, ema50, ema200, atr, distance, trend_from_emas(ema50, ema200), last.open_ms), None
+
+
+def _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail) -> bool:
+    tracked = review.get("tracked") if isinstance(review.get("tracked"), dict) else {}
+    pid = review.get("positionId")
+    outcome, trade = _find_trade(client, str(pid), shapes, log_shapes)
+    if outcome != "found" or trade is None:
+        return False
+    was_stop = exit_was_stop(tracked.get("side", ""), trade.exit_price, tracked.get("sl"), trade.status)
+    if was_stop is None:
+        return False
+    state["pending_close_reviews"].pop(coin, None)
+    if was_stop:
+        state["stop_blocks"][coin] = tracked.get("side")
+        lines.append(close_line(coin, "Stop", trade.realized_pnl))
+    else:
+        lines.append(close_line(coin, "Sortie hors stop", trade.realized_pnl))
+    return True
+
+
+def _close_for_reversal(client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail) -> bool:
+    pid = tracked.get("positionId")
+    if not isinstance(pid, str):
+        fail(f"{coin} : clôture impossible, positionId illisible")
+        return False
+    if dry_run:
+        lines.append(close_line(coin, "Inversion", None))
+        lines.append(f"{coin} : SIMULATION, clôture non envoyée")
+        positions[:] = [position for position in positions if position.position_id != pid]
+        return True
+    error = close_full(client, pid, dry_run=False)
+    if error:
+        fail(f"{coin} : clôture d'inversion refusée ({error}). Pas d'ouverture dans l'autre sens.")
+        return False
+    live, read_error = _positions_now(client)
+    if read_error or live is None or any(position.position_id == pid for position in live):
+        fail(f"{coin} : clôture non confirmée. Pas d'ouverture dans l'autre sens.")
+        return False
+    outcome, trade = _find_trade(client, pid, shapes, log_shapes)
+    pnl = trade.realized_pnl if outcome == "found" and trade is not None else None
+    state["positions"].pop(coin, None)
+    positions[:] = [position for position in positions if position.position_id != pid]
+    lines.append(close_line(coin, "Inversion", pnl))
+    return True
+
+
+def _open_new(
+    client,
+    state,
+    cfg: Config,
+    coin: str,
+    side: str,
+    analysis: Analysis,
+    capital: CapitalInfo,
+    positions: list[LivePosition],
+    description_min: float | None,
+    dry_run: bool,
+    shapes: ShapeLog,
+    log_shapes: bool,
+    lines: list[str],
+    fail,
+    sleeper: Sleeper,
+    read_attempts: int,
+) -> str:
+    symbol = state.get("symbols", {}).get(coin)
+    if not isinstance(symbol, str) or not symbol:
+        fail(f"{coin} : symbole MoonX non confirmé. Aucun ordre.")
+        return "retry"
+    minimum = _minimum_for(coin, state, cfg.min_notional, description_min)
+    budget, budget_error = _margin_budget(capital, positions)
+    if budget is None:
+        lines.append(sizing_line(coin, None, minimum, "Sauté : marge"))
+        fail(f"{coin} : {budget_error}")
+        return "retry"
+    sizing = size_position(capital.total, cfg.risk, analysis.distance, minimum, budget)
+    if sizing.action != "open" or sizing.notional is None or sizing.margin is None or sizing.leverage is None:
+        lines.append(sizing_line(coin, sizing.target_notional, minimum, sizing.decision))
+        lines.append(f"{coin} : {sizing.detail}")
+        log = logging.warning if sizing.decision == "Sauté : minimum illisible" else logging.info
+        log("%s : %s (%s)", coin, sizing.decision, sizing.detail)
+        return "no"
+
+    fitted = _fit_amounts(sizing.notional, sizing.leverage, budget, minimum or 0.0)
+    if fitted is None:
+        lines.append(sizing_line(coin, sizing.target_notional, minimum, "Sauté : marge"))
+        lines.append(f"{coin} : la marge arrondie passe sous le minimum.")
+        return "no"
+    notional, margin = fitted
+    decision_label = sizing.decision
+    if notional + 0.05 < sizing.notional and decision_label == "Normal":
+        decision_label = "Réduit : marge"
+
+    price, price_error = _fetch_price(client, symbol, shapes, log_shapes)
+    if price_error or price is None:
+        lines.append(sizing_line(coin, sizing.target_notional, minimum, decision_label))
+        fail(f"{coin} : prix live illisible ({price_error}). Ordre non envoyé.")
+        return "retry"
+    try:
+        provisional = round_price(stop_price(side, price, analysis.distance))
+    except ValueError as exc:
+        fail(f"{coin} : {exc}. Ordre non envoyé.")
+        return "retry"
+    if not stop_is_valid(side, price, provisional):
+        fail(f"{coin} : stop {provisional} invalide. Ordre non envoyé.")
+        return "retry"
+
+    lines.append(sizing_line(coin, sizing.target_notional, minimum, decision_label))
+    if dry_run:
+        lines.append(order_line(
+            coin, _SIDE_FR[side], price, provisional, sizing.leverage, margin, notional, notional * analysis.distance
+        ))
+        lines.append(f"{coin} : SIMULATION, ordre non envoyé")
+        return "no"
+
+    known_ids = {position.position_id for position in positions}
+    state["pending_open"] = {
+        "coin": coin,
+        "side": side,
+        "D": analysis.distance,
+        "leverage": sizing.leverage,
+        "margin": margin,
+        "notional": notional,
+        "known_position_ids": sorted(known_ids),
+        "created_at": _utc_now(),
+    }
+    save_state(cfg.state_path, state)
+    result = open_protected(
+        client,
+        symbol=symbol,
+        coin=coin,
+        side=side,
+        margin=margin,
+        leverage=sizing.leverage,
+        distance=analysis.distance,
+        reference_price=price,
+        known_ids=known_ids,
+        notional=notional,
+        dry_run=False,
+        sleeper=sleeper,
+        read_attempts=read_attempts,
+    )
+    if result.learned_min is not None and result.status == "error":
+        state["min_notionals"][coin] = result.learned_min
+        logging.error(
+            "%s : minimum de notionnel appris dans l'erreur MoonX : %s USDT. Second essai seulement si la règle l'autorise.",
+            coin,
+            fmt_num(result.learned_min),
+        )
+        resized = size_position(capital.total, cfg.risk, analysis.distance, result.learned_min, budget)
+        refit = None
+        if resized.action == "open" and resized.notional and resized.leverage and resized.margin:
+            refit = _fit_amounts(resized.notional, resized.leverage, budget, result.learned_min)
+        if refit is not None and resized.leverage is not None:
+            notional, margin = refit
+            lines.append(sizing_line(coin, resized.target_notional, result.learned_min, resized.decision))
+            state["pending_open"] = {
+                "coin": coin,
+                "side": side,
+                "D": analysis.distance,
+                "leverage": resized.leverage,
+                "margin": margin,
+                "notional": notional,
+                "known_position_ids": sorted(known_ids),
+                "created_at": _utc_now(),
+            }
+            save_state(cfg.state_path, state)
+            result = open_protected(
+                client,
+                symbol=symbol,
+                coin=coin,
+                side=side,
+                margin=margin,
+                leverage=resized.leverage,
+                distance=analysis.distance,
+                reference_price=price,
+                known_ids=known_ids,
+                notional=notional,
+                dry_run=False,
+                sleeper=sleeper,
+                read_attempts=read_attempts,
+            )
+    state["pending_open"] = None
+    _store_open_result(state, coin, result, lines, fail)
+    if result.status == "opened" and result.position is not None:
+        lines.append(order_line(
+            coin,
+            _SIDE_FR[side],
+            float(result.position["entry"]),
+            float(result.position["sl"]),
+            int(result.position["leverage"]),
+            float(result.position["margin"]),
+            float(result.position["notional"]),
+            float(result.position["notional"]) * analysis.distance,
+        ))
+        positions.append(
+            LivePosition(
+                position_id=str(result.position["positionId"]),
+                coin=coin,
+                symbol=symbol,
+                side=side,  # type: ignore[arg-type]
+                entry=float(result.position["entry"]),
+                margin=float(result.position["margin"]),
+                leverage=float(result.position["leverage"]),
+                stop_loss=float(result.position["sl"]),
+            )
+        )
+        save_state(cfg.state_path, state)
+        return "no"
+    if result.status == "error":
+        return "retry"
+    return "no"
+
+
+def _store_open_result(state, coin: str, result, lines: list[str], fail) -> None:
+    for line in result.journal:
+        lines.append(line)
+    if result.status == "opened" and result.position is not None:
+        state["positions"][coin] = result.position
+        logging.info(result.message)
+        return
+    if result.status == "closed_unprotected":
+        state["positions"].pop(coin, None)
+        logging.error(result.message)
+        fail(result.message)
+        return
+    if result.status == "error":
+        if result.position is not None:
+            merged = dict(result.position)
+            merged.setdefault("coin", coin)
+            merged["sl_confirmed"] = False
+            state["positions"][coin] = merged
+        logging.error(result.message)
+        fail(result.message)
+        return
+    if result.status == "skipped":
+        logging.error(result.message)
+        fail(result.message)
+
+
+def _fit_amounts(notional: float, leverage: int, budget: float, minimum: float) -> tuple[float, float] | None:
+    margin = round_usdt(notional / leverage)
+    steps = 0
+    while margin > budget + 1e-9 and margin >= 0.01 and steps < 100000:
+        margin = round_usdt(margin - 0.01)
+        steps += 1
+    effective = round_usdt(margin * leverage)
+    if margin < 0.01 or effective + 1e-9 < minimum:
+        return None
+    return effective, margin
+
+
+def _margin_budget(capital: CapitalInfo, positions: list[LivePosition]) -> tuple[float | None, str | None]:
+    used = 0.0
+    for position in positions:
+        if position.margin is None:
+            return None, "marge d'au moins une position illisible, plafond 80 % invérifiable"
+        used += position.margin
+    budget = 0.80 * capital.total - used
+    if capital.unified_futures_available is not None:
+        logging.info(
+            "Budget de marge = min(80 %% du capital − marges, disponible unifié futures %s).",
+            fmt_num(capital.unified_futures_available),
+        )
+        budget = min(budget, capital.unified_futures_available)
+    elif capital.free_margin is not None:
+        budget = min(budget, capital.free_margin)
+        logging.info("Budget de marge plafonné par la marge libre futures %s.", fmt_num(capital.free_margin))
+    else:
+        logging.info("Marge libre absente : plafond retenu = 80 %% du capital moins les marges déjà engagées.")
+    return budget, None
+
+
+def _minimum_for(coin: str, state: dict, configured: float | None, published: float | None) -> float | None:
+    learned = state.get("min_notionals", {}).get(coin)
+    if isinstance(learned, (int, float)) and learned > 0:
+        return float(learned)
+    if configured is not None:
+        return configured
+    return published
+
+
+def _fetch_price(client, symbol: str, shapes: ShapeLog, log_shapes: bool):
+    try:
+        payload = client.call_tool("get_price", {"symbol": symbol})
+    except (MoonXError, ToolError) as exc:
+        return None, str(exc)
+    if log_shapes:
+        shapes.record("get_price", payload)
+    parsed = parse_price(payload)
+    if not parsed.ok:
+        _log_shape(f"get_price {symbol}", payload)
+        return None, parsed.error
+    return parsed.value, None
+
+
+def _positions_now(client) -> tuple[list[LivePosition] | None, str | None]:
+    try:
+        payload = client.call_tool("list_futures_positions", {"mode": "futures"})
+    except (MoonXError, ToolError) as exc:
+        return None, str(exc)
+    parsed = parse_positions(payload)
+    if not parsed.ok:
+        return None, parsed.error
+    return parsed.positions, None
+
+
+def _manual_coins(state: dict, positions: list[LivePosition]) -> set[str]:
+    ours = _our_ids(state)
+    coins = set()
+    for position in positions:
+        if position.coin and position.position_id not in ours:
+            coins.add(position.coin)
+    return coins
+
+
+def _manual_on_coin(state: dict, positions: list[LivePosition], coin: str) -> list[LivePosition]:
+    ours = _our_ids(state)
+    return [
+        position
+        for position in positions
+        if position.coin == coin and position.position_id not in ours
+    ]
+
+
+def _our_ids(state: dict) -> set[str]:
+    """Identifiants ouverts par le bot. Les ids déjà présents avant un ordre restent manuels."""
+    ids: set[str] = set()
+    for tracked in state.get("positions", {}).values():
+        if isinstance(tracked, dict) and isinstance(tracked.get("positionId"), str):
+            ids.add(tracked["positionId"])
+    for review in state.get("pending_close_reviews", {}).values():
+        if isinstance(review, dict) and isinstance(review.get("positionId"), str):
+            ids.add(review["positionId"])
+    return ids
+
+
+def _finish(cfg, state, shapes: ShapeLog, log_shapes, errors, safety_lines, strategy_lines, latest, dry_run, moment) -> CycleResult:
+    if log_shapes and shapes.entries:
+        for name, entry in shapes.entries.items():
+            logging.info("Forme %s : %s", name, json.dumps(entry.get("forme"), ensure_ascii=False))
+        document = shapes.as_dict()
+        document["genere_le"] = _utc_now()
+        cfg.shapes_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg.shapes_path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        state["shapes_logged"] = True
+        logging.info("Formes du premier passage enregistrées dans logs/formes-premier-run.json")
+    heading = now_heading()
+    mode = "simulation" if dry_run else "réel"
+    if safety_lines:
+        append_section(cfg.journal_path, f"{heading} — contrôle de sécurité ({mode})", safety_lines)
+    if strategy_lines:
+        append_section(cfg.journal_path, f"{heading} — run stratégie ({mode})", strategy_lines)
+    code = _exit_code(state, errors, latest)
+    logging.info("Fin du passage. Code %s. Erreurs : %s.", code, len(errors))
+    return CycleResult(code, safety_lines, strategy_lines)
+
+
+def _exit_code(state: dict, errors: list[str], candle_ts: int | None) -> int:
+    if not errors:
+        return 0
+    bucket = candle_ts if candle_ts is not None else state.get("last_processed_4h_candle_ts")
+    if state.get("alert_candle_ts") != bucket:
+        state["alert_candle_ts"] = bucket
+        state["alerted_error_keys"] = []
+    fresh = False
+    keys = state.setdefault("alerted_error_keys", [])
+    for error in errors:
+        digest = hashlib.sha256(error.encode("utf-8")).hexdigest()[:16]
+        if digest not in keys:
+            keys.append(digest)
+            fresh = True
+    if not fresh:
+        logging.warning(
+            "Ces erreurs ont déjà été signalées pour cette bougie. "
+            "Pas d'autre échec du workflow tant que la situation ne change pas."
+        )
+    return 1 if fresh else 0
+
+
+def _log_shape(label: str, payload: Any) -> None:
+    logging.error("Forme inattendue (%s) : %s", label, json.dumps(describe_shape(payload), ensure_ascii=False))
+
+
+def _fmt_ms(value: int | None) -> str:
+    if not isinstance(value, (int, float)):
+        return "inconnue"
+    return datetime.fromtimestamp(float(value) / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

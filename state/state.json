@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "mode": "BOOSTER",
+  "shapes_logged": false,
+  "last_processed_4h_candle_ts": null,
+  "positions": {},
+  "stop_blocks": {},
+  "pending_close_reviews": {},
+  "pending_open": null,
+  "min_notionals": {},
+  "retry_coins": [],
+  "symbols": {},
+  "alert_candle_ts": null,
+  "alerted_error_keys": []
+}
