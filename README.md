@@ -136,11 +136,12 @@ python3 -m pytest
 
 Le bot ne devine pas. S'il voit autre chose, il saute et écrit les clés reçues.
 
-**Capital** (`get_account_overview`) : un objet `futures`, `futuresWallet` ou `wallets.futures`.
+**Capital** (`get_account_overview`).
 
-- Total retenu = `balance` + `unrealizedPnl` (aussi `unrealized_pnl`, `unrealizedPnlUsdt`). Si `equity` est aussi présent, il doit confirmer cette somme (écart max 1 % ou 0,05 USDT), sinon refus.
-- Si `balance` et le PnL latent sont absents tous les deux, `equity` seul est accepté et le journal le dit.
-- `unifiedBalance.availableFor.futures` n'est **pas** le capital. S'il est présent, il plafonne la marge des nouveaux ordres (le compte unifié alimente l'ordre tout seul). `freeMargin` ne sert de plafond que s'il n'y a pas de disponible unifié.
+- Compte au solde unifié (`unifiedBalance.enabled` vrai, cas du compte propriétaire) : capital = `unifiedBalance.total` + somme des PnL latents des positions futures. `spotBalances` n'est pas ajouté (c'est le même pot). Hypothèse : `total` est le cash, **sans** le PnL latent.
+- `futuresBalances.LOCKED_MARGIN` est la marge déjà dans les positions. On l'ajoute seulement s'il est clair que `total` ne la contient pas (`availableFor.futures` ≈ `total` alors que la marge bloquée est positive). Si `LOCKED_MARGIN` vaut 0, ou si `availableFor.futures + LOCKED_MARGIN` ≈ `total`, on ne l'ajoute pas. Si les deux lectures se contredisent, le capital est refusé.
+- Le plafond de marge libre est `unifiedBalance.availableFor.futures`.
+- Sans solde unifié : objet `futures`, `futuresWallet` ou `wallets.futures`. Total = `balance` + `unrealizedPnl` (aussi `unrealized_pnl`, `unrealizedPnlUsdt`). Si `equity` est aussi présent, il doit confirmer cette somme (écart max 1 % ou 0,05 USDT), sinon refus. Si `balance` et le PnL latent sont absents tous les deux, `equity` seul est accepté et le journal le dit.
 
 **Bougies** (`get_candles`, symbole du type `BTC`, 500 bougies 4h) : liste, ou clé `candles` (sinon `data`, `klines` ou `items`).
 
@@ -150,7 +151,7 @@ Le bot ne devine pas. S'il voit autre chose, il saute et écrit les clés reçue
 - **`time`, `timestamp` ou `t` seuls sont refusés** (ouverture ou clôture : on ne choisit pas).
 - Cours : `open/high/low/close` ou `o/h/l/c`. Espacement exact de 4h. Au moins 200 bougies closes. La bougie dont l'ouverture + 4h est encore dans le futur est écartée.
 
-**Positions** (`list_futures_positions`, `mode: futures`) : clé `positions`, ou une seule liste. Chaque ligne doit avoir `positionId`, un symbole rattaché à une des 10 cryptos (`BTC`, `BTCUSDT`, `BTC-USDT`…), et `side` égal à `long` ou `short`. Une seule ligne illisible **bloque tous les ordres du passage**. La marge vient de `margin`, `marginUsdt`, `isolatedMargin`, `initialMargin`, ou à défaut de `notional / leverage` si les deux sont là. Sans marge lisible sur une position, aucune nouvelle ouverture (le plafond de 80 % serait inventé).
+**Positions** (`list_futures_positions`, `mode: futures`) : une liste, la clé `positions`, ou une seule liste dans l'objet. **`[]` veut dire aucune position**, pas une forme illisible. Chaque ligne doit avoir `positionId`, un symbole rattaché à une des 10 cryptos (`BTC`, `BTCUSDT`, `BTC-USDT`…), et `side` égal à `long` ou `short`. Une seule ligne illisible **bloque tous les ordres du passage**. La marge vient de `margin`, `marginUsdt`, `isolatedMargin`, `initialMargin`, ou à défaut de `notional / leverage` si les deux sont là. Sans marge lisible sur une position, aucune nouvelle ouverture (le plafond de 80 % serait inventé). Le PnL latent (`unrealizedPnl` et équivalents) est lu pour le capital unifié ; s'il manque sur une position ouverte, le capital est refusé plutôt que de supposer zéro.
 
 **Prix** : `price`, `last`, `lastPrice` ou `markPrice`. S'ils se contredisent de plus de 1 %, pas d'ordre. Le prix de la bougie n'est pas utilisé à la place.
 

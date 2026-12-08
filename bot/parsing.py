@@ -46,6 +46,8 @@ class CapitalInfo:
     free_margin: float | None
     unified_futures_available: float | None
     futures_keys: list[str]
+    # Détail chiffré quand le capital vient du solde unifié (journalisé tel quel).
+    components: dict[str, Any] | None = None
 
 
 @dataclass
@@ -61,6 +63,7 @@ class LivePosition:
     outside_universe: bool = False
     unreadable: bool = False
     reason: str = ""
+    unrealized_pnl: float | None = None
 
 
 @dataclass
@@ -286,9 +289,133 @@ def _unified_futures_available(payload: dict) -> tuple[float | None, str | None]
     return number, None
 
 
-def parse_capital(payload: Any) -> ParseResult:
+def _near(left: float, right: float) -> bool:
+    """Vrai si l'écart tient dans 5 centimes ou 0,1 % (arrondi d'affichage MoonX)."""
+    scale = max(abs(left), abs(right), 1.0)
+    return abs(left - right) <= max(0.05, scale * 0.001)
+
+
+def sum_unrealized_pnl(positions: list[LivePosition]) -> tuple[float | None, str | None]:
+    """Somme du PnL latent. Liste vide = 0. Une position sans champ lisible = refus."""
+    total = 0.0
+    missing: list[str] = []
+    for position in positions:
+        if position.unrealized_pnl is None:
+            missing.append(position.position_id or position.symbol or "?")
+        else:
+            total += position.unrealized_pnl
+    if missing:
+        return None, (
+            "PnL latent illisible sur les positions " + ", ".join(missing)
+            + " : le capital unifié ne suppose pas zéro"
+        )
+    return total, None
+
+
+def _capital_from_unified(
+    payload: dict, positions: list[LivePosition] | None
+) -> tuple[CapitalInfo | None, str | None]:
+    """Capital d'un compte au solde unifié.
+
+    Hypothèses, vérifiées sur le compte du propriétaire (décembre 2026) :
+    - `unifiedBalance.total` est le solde cash USDT unique. Il n'inclut pas le PnL latent :
+      on ajoute la somme lue sur les positions futures. Une liste vide vaut 0.
+    - `spotBalances` est le même pot, pas un deuxième solde : on ne l'ajoute pas.
+    - `futuresBalances.LOCKED_MARGIN` est la marge déjà dans les positions.
+      Si elle vaut 0, ou si availableFor.futures + LOCKED_MARGIN ≈ total, le total
+      la contient déjà et on ne l'ajoute pas. Si elle est positive et que
+      availableFor.futures ≈ total, le total l'exclut et on l'ajoute.
+      Si aucune des deux comparaisons ne tient, on refuse le capital.
+    - Le plafond de marge des nouveaux ordres est `availableFor.futures`
+      (pas le freeMargin du portefeuille forex, souvent à 0).
+    """
+    unified = payload.get("unifiedBalance")
+    if not isinstance(unified, dict):
+        return None, "unifiedBalance illisible"
+    total = as_number(unified.get("total"))
+    if total is None:
+        return None, "unifiedBalance.total illisible"
+    available_for = unified.get("availableFor")
+    if not isinstance(available_for, dict) or "futures" not in available_for:
+        return None, "unifiedBalance.availableFor.futures absent"
+    available = as_number(available_for.get("futures"))
+    if available is None:
+        return None, "unifiedBalance.availableFor.futures illisible"
+    balances = payload.get("futuresBalances")
+    if not isinstance(balances, dict) or "LOCKED_MARGIN" not in balances:
+        return None, (
+            "futuresBalances.LOCKED_MARGIN absent : impossible de savoir si "
+            "unifiedBalance.total inclut la marge bloquée"
+        )
+    locked = as_number(balances.get("LOCKED_MARGIN"))
+    if locked is None or locked < 0:
+        return None, "futuresBalances.LOCKED_MARGIN illisible"
+    if positions is None:
+        return None, "PnL latent inconnu : la liste des positions futures n'a pas été fournie"
+    unrealized, unrealized_error = sum_unrealized_pnl(positions)
+    if unrealized_error or unrealized is None:
+        return None, unrealized_error or "PnL latent illisible"
+
+    locked_inside_total = locked == 0 or _near(available + locked, total)
+    locked_outside_total = locked > 0 and _near(available, total) and not _near(available + locked, total)
+    if locked_outside_total:
+        locked_added = locked
+        assumption = (
+            "unifiedBalance.total exclut la marge bloquée "
+            "(availableFor.futures ≈ total alors que LOCKED_MARGIN > 0) : LOCKED_MARGIN ajouté. "
+            "Hypothèse : total est le cash disponible, pas la marge déjà engagée, "
+            "et il n'inclut pas le PnL latent."
+        )
+    elif locked_inside_total:
+        locked_added = 0.0
+        assumption = (
+            "LOCKED_MARGIN non ajouté : marge bloquée nulle, ou déjà dans le total "
+            "(availableFor.futures + LOCKED_MARGIN ≈ total). "
+            "Hypothèse : total est le solde cash unifié, marge engagée comprise, "
+            "sans le PnL latent (ajouté à part)."
+        )
+    else:
+        return None, (
+            f"impossible de savoir si unifiedBalance.total ({total}) inclut "
+            f"LOCKED_MARGIN ({locked}) face à availableFor.futures ({available}). Capital refusé."
+        )
+
+    capital = total + unrealized + locked_added
+    if capital <= 0:
+        return None, f"capital unifié nul ou négatif ({capital})"
+    formula = (
+        f"unifiedBalance.total ({total}) + PnL latent ({unrealized}) "
+        f"+ LOCKED_MARGIN ajouté ({locked_added}). {assumption}"
+    )
+    return (
+        CapitalInfo(
+            total=capital,
+            formula=formula,
+            free_margin=available,
+            unified_futures_available=available,
+            futures_keys=_keys(payload.get("futuresBalances")),
+            components={
+                "unified_total": total,
+                "unrealized_pnl": unrealized,
+                "locked_margin": locked,
+                "locked_margin_added": locked_added,
+                "available_for_futures": available,
+                "assumption": assumption,
+            },
+        ),
+        None,
+    )
+
+
+def parse_capital(payload: Any, positions: list[LivePosition] | None = None) -> ParseResult:
     if not isinstance(payload, dict):
         return ParseResult(False, "aperçu du compte : la réponse n'est pas un objet")
+    unified = payload.get("unifiedBalance")
+    if isinstance(unified, dict) and unified.get("enabled") is True:
+        info, error = _capital_from_unified(payload, positions)
+        if error or info is None:
+            return ParseResult(False, error or "capital unifié illisible")
+        return ParseResult(True, value=info)
     wallet, wallet_error = _find_futures_wallet(payload)
     if wallet_error:
         return ParseResult(False, wallet_error)
@@ -413,8 +540,11 @@ def _parse_one_position(row: Any) -> LivePosition:
         else:
             margin = notional / leverage
     stop, stop_error = _stop_from_position(row)
+    unrealized, unrealized_error = _pick_agreeing(row, _UNREALIZED_KEYS, "position")
     reason_parts = [
-        part for part in (entry_error, margin_error, leverage_error, notional_error, stop_error) if part
+        part
+        for part in (entry_error, margin_error, leverage_error, notional_error, stop_error, unrealized_error)
+        if part
     ]
     # Une contradiction sur le prix d'entrée ou le stop rend la position illisible :
     # on ne sait plus si on peut l'ignorer ou la protéger.
@@ -431,6 +561,7 @@ def _parse_one_position(row: Any) -> LivePosition:
         outside_universe=coin is None,
         unreadable=unreadable,
         reason="; ".join(reason_parts),
+        unrealized_pnl=None if unrealized_error else unrealized,
     )
 
 
@@ -458,6 +589,7 @@ def _stop_from_position(row: dict) -> tuple[float | None, str | None]:
 
 
 def parse_positions(payload: Any) -> PositionsRead:
+    """Une liste vide (`[]`, forme réelle de list_futures_positions sans position) veut dire aucune position."""
     rows, error = _position_list(payload)
     if error or rows is None:
         return PositionsRead(False, error=error or "positions illisibles")

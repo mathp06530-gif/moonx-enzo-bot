@@ -140,7 +140,7 @@ def run_cycle(
         )
         _log_shape("list_futures_tp_sl_orders", orders_raw)
 
-    capital_parsed = parse_capital(account_raw)
+    capital_parsed = parse_capital(account_raw, positions.positions)
     capital: CapitalInfo | None = capital_parsed.value if capital_parsed.ok else None
     if capital is None:
         fail(
@@ -160,6 +160,17 @@ def run_cycle(
             if capital.unified_futures_available is None
             else fmt_num(capital.unified_futures_available),
         )
+        if capital.components:
+            parts = capital.components
+            logging.info(
+                "Composantes : total unifié %s, PnL latent %s, LOCKED_MARGIN %s, "
+                "marge bloquée ajoutée %s, plafond availableFor.futures %s.",
+                parts.get("unified_total"),
+                parts.get("unrealized_pnl"),
+                parts.get("locked_margin"),
+                parts.get("locked_margin_added"),
+                parts.get("available_for_futures"),
+            )
 
     _resume_pending_open(client, state, positions, dry_run, pause, read_attempts, safety_lines, fail)
     _restore_reappeared(state, positions.positions)

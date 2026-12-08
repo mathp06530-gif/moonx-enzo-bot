@@ -1,5 +1,7 @@
 """Refus des formes ambiguës. Pas de valeur inventée."""
 
+import pytest
+
 from bot.parsing import (
     parse_candles,
     parse_capital,
@@ -42,6 +44,134 @@ def test_capital_contredit_refuse():
     parsed = parse_capital({"futures": {"balance": 10, "unrealizedPnl": 0, "equity": 25}})
     assert parsed.ok is False
     assert parsed.value is None
+
+
+# Réponse réelle du compte propriétaire, lue en décembre 2026.
+OWNER_ACCOUNT = {
+    "spotBalances": {"USDT": 17.948235},
+    "futuresBalances": {"LOCKED_MARGIN": 0},
+    "forexWallet": {
+        "balance": 0,
+        "equity": 0,
+        "margin": 0,
+        "freeMargin": 0,
+        "marginLevel": 0,
+        "transferableBalance": 0,
+        "minRequiredBalance": 0,
+    },
+    "unifiedBalance": {
+        "enabled": True,
+        "total": 17.9482,
+        "availableFor": {"spot": 17.9482, "futures": 17.9482, "forex": 17.9482},
+        "note": (
+            "This account uses the Unified Balance: one USDT balance across spot, "
+            "futures and forex. The open_* tools move what an order needs into its "
+            "wallet automatically — size orders against availableFor."
+        ),
+    },
+}
+
+
+def test_compte_proprietaire_solde_unifie_sans_position():
+    positions = parse_positions([])
+    assert positions.ok is True
+    assert positions.positions == []
+    assert positions.margin_unknown is False
+    parsed = parse_capital(OWNER_ACCOUNT, positions.positions)
+    assert parsed.ok is True
+    assert parsed.value.total == pytest.approx(17.9482)
+    assert parsed.value.free_margin == pytest.approx(17.9482)
+    assert parsed.value.unified_futures_available == pytest.approx(17.9482)
+    assert parsed.value.components["locked_margin"] == 0
+    assert parsed.value.components["locked_margin_added"] == 0
+    assert parsed.value.components["unrealized_pnl"] == 0
+    assert "non ajouté" in parsed.value.formula
+    # spotBalances n'est pas additionné au total unifié.
+    assert parsed.value.total == pytest.approx(17.9482)
+
+
+def test_pnl_latent_ajoute_au_total_unifie():
+    positions = parse_positions(
+        [
+            {
+                "positionId": "eth-1",
+                "symbol": "ETH",
+                "side": "long",
+                "entryPrice": 3000,
+                "margin": 2,
+                "leverage": 5,
+                "unrealizedPnl": 1.25,
+            }
+        ]
+    )
+    assert positions.ok
+    assert positions.positions[0].unrealized_pnl == pytest.approx(1.25)
+    parsed = parse_capital(OWNER_ACCOUNT, positions.positions)
+    assert parsed.ok
+    assert parsed.value.total == pytest.approx(17.9482 + 1.25)
+
+
+def test_locked_margin_ajoute_seulement_s_il_est_hors_du_total():
+    excluded = {
+        **OWNER_ACCOUNT,
+        "futuresBalances": {"LOCKED_MARGIN": 5},
+        "unifiedBalance": {
+            **OWNER_ACCOUNT["unifiedBalance"],
+            "total": 15,
+            "availableFor": {"spot": 15, "futures": 15, "forex": 15},
+        },
+    }
+    parsed = parse_capital(excluded, [])
+    assert parsed.ok
+    assert parsed.value.components["locked_margin_added"] == 5
+    assert parsed.value.total == pytest.approx(20)
+
+    included = {
+        **OWNER_ACCOUNT,
+        "futuresBalances": {"LOCKED_MARGIN": 5},
+        "unifiedBalance": {
+            **OWNER_ACCOUNT["unifiedBalance"],
+            "total": 20,
+            "availableFor": {"spot": 15, "futures": 15, "forex": 15},
+        },
+    }
+    parsed = parse_capital(included, [])
+    assert parsed.ok
+    assert parsed.value.components["locked_margin_added"] == 0
+    assert parsed.value.total == pytest.approx(20)
+
+
+def test_locked_margin_ambigu_refuse_le_capital():
+    ambiguous = {
+        **OWNER_ACCOUNT,
+        "futuresBalances": {"LOCKED_MARGIN": 5},
+        "unifiedBalance": {
+            **OWNER_ACCOUNT["unifiedBalance"],
+            "total": 18,
+            "availableFor": {"spot": 12, "futures": 12, "forex": 12},
+        },
+    }
+    parsed = parse_capital(ambiguous, [])
+    assert parsed.ok is False
+
+
+def test_pnl_latent_manquant_ne_vaut_pas_zero():
+    positions = parse_positions(
+        [
+            {
+                "positionId": "eth-1",
+                "symbol": "ETH",
+                "side": "long",
+                "entryPrice": 3000,
+                "margin": 2,
+                "leverage": 5,
+            }
+        ]
+    )
+    assert positions.ok
+    assert positions.positions[0].unrealized_pnl is None
+    parsed = parse_capital(OWNER_ACCOUNT, positions.positions)
+    assert parsed.ok is False
 
 
 def test_capital_sans_futures_refuse():
