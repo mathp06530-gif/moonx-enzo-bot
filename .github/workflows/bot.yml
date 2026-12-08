@@ -43,6 +43,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Lancer ENZO TREND
+        working-directory: ${{ github.workspace }}
         env:
           MOONX_MCP_URL: ${{ secrets.MOONX_MCP_URL }}
           # Variable absente ou vide → false → trading réel.
