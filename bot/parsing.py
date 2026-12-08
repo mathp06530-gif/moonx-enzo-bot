@@ -624,7 +624,76 @@ def _order_list(payload: Any) -> tuple[list | None, str | None]:
     return None, "plusieurs listes d'ordres TP/SL. Clés : " + ", ".join(list_keys)
 
 
+_INACTIVE_ORDER_STATUSES = {
+    "cancelled",
+    "canceled",
+    "filled",
+    "fill",
+    "executed",
+    "triggered",
+    "expired",
+    "rejected",
+    "closed",
+}
+_SL_KINDS = {
+    "stop_loss",
+    "stoploss",
+    "sl",
+    "stop",
+    "stop_market",
+    "stop_loss_market",
+    "stop_loss_limit",
+    "stop_limit",
+}
+_TP_KINDS = {
+    "take_profit",
+    "takeprofit",
+    "tp",
+    "take_profit_market",
+    "take_profit_limit",
+}
+
+
+def _kind_tokens(value: Any) -> set[str]:
+    if not isinstance(value, str) or not value.strip():
+        return set()
+    text = re.sub(r"([a-z])([A-Z])", r"\1_\2", value.strip())
+    text = re.sub(r"[\s\-]+", "_", text).lower()
+    compact = text.replace("_", "")
+    return {text, compact}
+
+
+def _order_role(row: dict) -> str | None:
+    """« sl », « tp » ou None. Regarde `type` et `orderType` ensemble."""
+    tokens: set[str] = set()
+    for key in ("type", "orderType", "kind"):
+        tokens |= _kind_tokens(row.get(key))
+    is_sl = bool(tokens & _SL_KINDS) or any("stop" in token and "take" not in token for token in tokens)
+    is_tp = bool(tokens & _TP_KINDS) or any(
+        "take_profit" in token or token in {"tp", "takeprofit"} for token in tokens
+    )
+    if is_sl and is_tp:
+        return "both"
+    if is_sl:
+        return "sl"
+    if is_tp:
+        return "tp"
+    return None
+
+
+def _order_status(row: dict) -> str:
+    status = row.get("status")
+    if not isinstance(status, str):
+        return ""
+    return re.sub(r"[\s\-]+", "_", status.strip().lower())
+
+
 def parse_stop_orders(payload: Any) -> StopOrdersRead:
+    """Lit les stops actifs. `triggerPrice` est le prix quand type/orderType dit stop.
+
+    Les statuts cancelled et filled (et triggered, expired…) sont ignorés :
+    ce ne sont plus des stops qui protègent la position.
+    """
     rows, error = _order_list(payload)
     if error or rows is None:
         return StopOrdersRead(False, error=error or "ordres TP/SL illisibles")
@@ -632,28 +701,32 @@ def parse_stop_orders(payload: Any) -> StopOrdersRead:
     for row in rows:
         if not isinstance(row, dict):
             return StopOrdersRead(False, error="un ordre TP/SL n'est pas un objet")
+        if _order_status(row) in _INACTIVE_ORDER_STATUSES:
+            continue
         pid = row.get("positionId", row.get("position_id"))
         if not isinstance(pid, str) or not pid.strip():
             return StopOrdersRead(False, error="ordre TP/SL sans positionId")
-        kind = row.get("type", row.get("orderType", row.get("kind")))
-        kind_text = kind.strip().lower() if isinstance(kind, str) else ""
-        is_take_profit = kind_text in {"take_profit", "tp", "takeprofit"}
+        role = _order_role(row)
+        if role == "both":
+            return StopOrdersRead(False, error="ordre à la fois stop et take-profit : rôle illisible")
         stop, stop_error = _pick_agreeing(row, ("stopLossPrice", "stop_loss_price", "sl"), "ordre")
         if stop_error:
             return StopOrdersRead(False, error=stop_error)
-        if stop is None and kind_text in {"stop_loss", "sl", "stoploss"}:
-            stop, stop_error = _pick_agreeing(row, ("price", "triggerPrice", "stopPrice"), "ordre")
+        if stop is None and role == "sl":
+            stop, stop_error = _pick_agreeing(row, ("triggerPrice", "price", "stopPrice"), "ordre")
             if stop_error or stop is None:
-                return StopOrdersRead(False, error=stop_error or "ordre stop sans prix")
-        if stop is None and not is_take_profit and kind_text == "":
-            # Objet sans prix de stop et sans type : peut être un TP seul (takeProfitPrice)
-            # ou un ordre incomplet. S'il n'a ni stop ni take-profit, on refuse.
+                return StopOrdersRead(False, error=stop_error or "ordre stop sans triggerPrice")
+        if role == "tp":
+            continue
+        if stop is None and role is None:
             has_tp = any(key in row for key in ("takeProfitPrice", "takeProfit", "tp"))
             if not has_tp:
                 return StopOrdersRead(
                     False,
                     error="ordre TP/SL sans prix de stop ni type reconnaissable",
                 )
+        if stop is None:
+            continue
         orders.append(StopOrder(position_id=pid.strip(), stop_loss=stop))
     return StopOrdersRead(True, orders=orders)
 
@@ -724,7 +797,10 @@ def _open_ms_from_dict(row: dict) -> int | None:
         if (close_ms + 1) % FOUR_H_MS == 0:
             return close_ms + 1 - FOUR_H_MS
         return None
-    # time / timestamp / t seuls : ambigus (ouverture ou clôture). Refusés.
+    # get_candles MoonX : `time` est l'heure d'ouverture en millisecondes
+    # (12:00, 16:00, 20:00 UTC…). `timestamp` et `t` restent ambigus.
+    if "time" in row and "timestamp" not in row and "t" not in row:
+        return _to_ms(row.get("time"))
     return None
 
 
@@ -804,8 +880,8 @@ def parse_candles(payload: Any) -> ParseResult:
         if candle is None:
             return ParseResult(
                 False,
-                "bougie illisible ou heure ambiguë (time/timestamp seul refusé ; "
-                "il faut openTime, ou un tableau dont l'index 6 confirme l'ouverture). "
+                "bougie illisible ou heure ambiguë (time = ouverture en ms, sur une frontière 4h ; "
+                "timestamp seul refusé ; ou un tableau dont l'index 6 confirme l'ouverture). "
                 f"Exemple de clés : {_keys(row) if isinstance(row, dict) else type(row).__name__}",
             )
         candles.append(candle)

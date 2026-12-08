@@ -1,5 +1,7 @@
 """Refus des formes ambiguës. Pas de valeur inventée."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from bot.parsing import (
@@ -10,7 +12,7 @@ from bot.parsing import (
     parse_price,
     parse_stop_orders,
 )
-from bot.strategy import FOUR_H_MS
+from bot.strategy import FOUR_H_MS, drop_forming_candle, latest_closed_open_ms
 
 
 def _candle(open_ms, price=100.0):
@@ -200,14 +202,25 @@ def test_available_for_non_ventile_ne_sert_pas_de_capital():
     assert parsed.value.unified_futures_available is None
 
 
-def test_bougie_open_time_acceptee_et_time_seul_refuse():
+def test_bougie_open_time_acceptee_et_timestamp_seul_refuse():
     start = 1_704_067_200_000  # 2023-12-01 00:00 UTC, aligné 4h
     assert start % FOUR_H_MS == 0
     good = parse_candles({"candles": [_candle(start), _candle(start + FOUR_H_MS, 101)]})
     assert good.ok
     assert len(good.value) == 2
-    bad = parse_candles({"candles": [{"time": start, "open": 1, "high": 2, "low": 0.5, "close": 1.2}]})
-    assert bad.ok is False
+    accepted = parse_candles(
+        {"candles": [{"time": start, "open": 10, "high": 12, "low": 9, "close": 11, "volume": 1}]}
+    )
+    assert accepted.ok
+    assert accepted.value[0].open_ms == start
+    refused = parse_candles(
+        {"candles": [{"timestamp": start, "open": 10, "high": 12, "low": 9, "close": 11}]}
+    )
+    assert refused.ok is False
+    off_grid = parse_candles(
+        {"candles": [{"time": start + 60_000, "open": 10, "high": 12, "low": 9, "close": 11}]}
+    )
+    assert off_grid.ok is False
 
 
 def test_tableau_binance_confirme_par_close_time():
@@ -292,3 +305,131 @@ def test_minimum_degen_nest_pas_un_notionnel():
     assert parse_min_notional_text(description) is None
     assert parse_min_notional_text("Minimum notional is 10 USDT") == 10
     assert parse_min_notional_text("min notional: 5 USDT et aussi min notional 8 USDT") is None
+
+
+# Réponse réelle get_candles BTC 4h, 8 décembre 2026. `time` = ouverture en ms.
+BTC_CANDLES_4H = {
+    "symbol": "BTC",
+    "interval": "4h",
+    "market": "crypto",
+    "count": 3,
+    "candles": [
+        {
+            "time": 1796731200000,
+            "open": 47874.96,
+            "high": 48168,
+            "low": 46364.38,
+            "close": 46371.88,
+            "volume": 6278.61952,
+        },
+        {
+            "time": 1796745600000,
+            "open": 46371.89,
+            "high": 47888.26,
+            "low": 46191.05,
+            "close": 47684.17,
+            "volume": 5810.26298,
+        },
+        {
+            "time": 1796760000000,
+            "open": 47684.18,
+            "high": 47874.08,
+            "low": 47620.85,
+            "close": 47692.66,
+            "volume": 453.76578,
+        },
+    ],
+}
+
+
+def test_bougies_btc_reelles_time_est_louverture():
+    parsed = parse_candles(BTC_CANDLES_4H)
+    assert parsed.ok
+    assert [candle.open_ms for candle in parsed.value] == [
+        1796731200000,
+        1796745600000,
+        1796760000000,
+    ]
+    assert parsed.value[0].close == pytest.approx(46371.88)
+    assert datetime.fromtimestamp(1796731200000 / 1000, tz=timezone.utc) == datetime(
+        2026, 12, 8, 12, tzinfo=timezone.utc
+    )
+    assert datetime.fromtimestamp(1796760000000 / 1000, tz=timezone.utc) == datetime(
+        2026, 12, 8, 20, tzinfo=timezone.utc
+    )
+    # Passage réel 20:33 UTC : la bougie de 20:00 est encore ouverte.
+    now = int(datetime(2026, 12, 8, 20, 33, tzinfo=timezone.utc).timestamp() * 1000)
+    opens = [candle.open_ms for candle in parsed.value]
+    assert drop_forming_candle(opens, now) == [1796731200000, 1796745600000]
+    assert latest_closed_open_ms(opens, now) == 1796745600000
+
+
+def test_stops_reels_trigger_price_et_statuts_inactifs():
+    payload = [
+        {
+            "_id": "sl-actif",
+            "positionId": "pos-btc",
+            "memberId": "membre",
+            "type": "stop_loss",
+            "triggerPrice": 90000.5,
+            "orderType": "market",
+            "limitPrice": None,
+            "percentage": 100,
+            "status": "active",
+            "createdAt": "2026-12-08T12:00:00Z",
+        },
+        {
+            "_id": "tp-actif",
+            "positionId": "pos-btc",
+            "memberId": "membre",
+            "type": "take_profit",
+            "triggerPrice": 120000,
+            "orderType": "market",
+            "limitPrice": None,
+            "percentage": 100,
+            "status": "active",
+            "createdAt": "2026-12-08T12:00:00Z",
+        },
+        {
+            "_id": "sl-via-order-type",
+            "positionId": "pos-eth",
+            "memberId": "membre",
+            "type": "market",
+            "triggerPrice": 3000.25,
+            "orderType": "stop_loss",
+            "limitPrice": None,
+            "percentage": 100,
+            "status": "active",
+            "createdAt": "2026-12-08T16:00:00Z",
+        },
+        {
+            "_id": "sl-annule",
+            "positionId": "pos-sol",
+            "memberId": "membre",
+            "type": "stop_loss",
+            "triggerPrice": 10,
+            "orderType": "market",
+            "limitPrice": None,
+            "percentage": 100,
+            "status": "cancelled",
+            "createdAt": "2026-12-01T00:00:00Z",
+        },
+        {
+            "_id": "sl-filled",
+            "positionId": "pos-doge",
+            "memberId": "membre",
+            "type": "sl",
+            "triggerPrice": 0.1,
+            "orderType": "stop_market",
+            "limitPrice": None,
+            "percentage": 100,
+            "status": "filled",
+            "createdAt": "2026-12-01T00:00:00Z",
+        },
+    ]
+    parsed = parse_stop_orders(payload)
+    assert parsed.ok
+    assert [(order.position_id, order.stop_loss) for order in parsed.orders] == [
+        ("pos-btc", 90000.5),
+        ("pos-eth", 3000.25),
+    ]
