@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "BOOSTER",
-  "shapes_logged": false,
+  "shapes_logged": true,
   "last_processed_4h_candle_ts": null,
   "positions": {},
   "stop_blocks": {},
@@ -11,5 +11,17 @@
   "retry_coins": [],
   "symbols": {},
   "alert_candle_ts": null,
-  "alerted_error_keys": []
+  "alerted_error_keys": [
+    "9b3fcc831bef6388",
+    "4981cee4f38209c7",
+    "0964f93571f1db8e",
+    "2778283a139d4975",
+    "eb9422cae662d39c",
+    "86b809c3b0d704f2",
+    "712acc1b95dfbe05",
+    "7e8dcf2acfcc6ec7",
+    "f9fbe65aa3c94b16",
+    "d2a095e52fff34bb",
+    "1cd312559924aa6f"
+  ]
 }

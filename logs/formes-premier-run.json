@@ -1,0 +1,97 @@
+{
+  "note": "Formes brutes du premier passage (clés et types uniquement). Aucune valeur de compte, aucun jeton.",
+  "outils": {
+    "get_account_overview": {
+      "forme": {
+        "spotBalances": {
+          "USDT": "number"
+        },
+        "futuresBalances": {
+          "LOCKED_MARGIN": "number"
+        },
+        "forexWallet": {
+          "balance": "number",
+          "equity": "number",
+          "margin": "number",
+          "freeMargin": "number",
+          "marginLevel": "number",
+          "transferableBalance": "number",
+          "minRequiredBalance": "number"
+        },
+        "unifiedBalance": {
+          "enabled": "bool",
+          "total": "number",
+          "availableFor": {
+            "spot": "number",
+            "futures": "number",
+            "forex": "number"
+          },
+          "note": "str"
+        }
+      },
+      "erreur": null
+    },
+    "list_futures_positions": {
+      "forme": [
+        "liste_vide"
+      ],
+      "erreur": null
+    },
+    "list_futures_tp_sl_orders": {
+      "forme": [
+        {
+          "_id": "str",
+          "positionId": "str",
+          "memberId": "str",
+          "type": "str",
+          "triggerPrice": "number",
+          "orderType": "str",
+          "limitPrice": "null",
+          "percentage": "number",
+          "status": "str",
+          "createdAt": "str"
+        },
+        "longueur=20"
+      ],
+      "erreur": null
+    },
+    "tools/list": {
+      "forme": {
+        "tools": [
+          {
+            "name": "str",
+            "description": "str",
+            "inputSchema": {
+              "type": "str",
+              "properties": {},
+              "additionalProperties": "bool"
+            }
+          },
+          "longueur=35"
+        ]
+      },
+      "erreur": null
+    },
+    "get_candles": {
+      "forme": {
+        "symbol": "str",
+        "interval": "str",
+        "market": "str",
+        "count": "number",
+        "candles": [
+          {
+            "time": "number",
+            "open": "number",
+            "high": "number",
+            "low": "number",
+            "close": "number",
+            "volume": "number"
+          },
+          "longueur=500"
+        ]
+      },
+      "erreur": null
+    }
+  },
+  "genere_le": "2026-12-08T20:33:18Z"
+}
