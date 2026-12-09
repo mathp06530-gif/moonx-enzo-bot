@@ -17,6 +17,7 @@ from bot.execution import (
     protect_filled,
     rescue_unconfirmed,
 )
+from bot.history import History
 from bot.indicators import atr_wilder, ema_last
 from bot.journal import (
     append_section,
@@ -26,6 +27,7 @@ from bot.journal import (
     now_heading,
     order_line,
     sizing_line,
+    trail_line,
 )
 from bot.mcp_client import MoonXError, ToolError
 from bot.parsing import (
@@ -46,13 +48,15 @@ from bot.parsing import (
     round_price,
     round_usdt,
 )
-from bot.safety_check import assess_stop, exit_was_stop
+from bot.safety_check import exit_was_stop, prices_match
 from bot.shapes import ShapeLog, describe_shape
 from bot.sizing import size_position
 from bot.state_store import save_state
+from bot.trailing import kept_stop, plan_trail, safety_action
 from bot.strategy import (
     decide,
     is_candle_closed,
+    FOUR_H_MS,
     latest_closed_open_ms,
     should_run_strategy,
     stop_is_valid,
@@ -103,6 +107,7 @@ def run_cycle(
     shapes = ShapeLog()
     log_shapes = not bool(state.get("shapes_logged"))
     state["mode"] = cfg.mode
+    _safe_history(cfg, lambda history: history.backfill_open_shorts(state.get("positions") or {}))
 
     def fail(message: str) -> None:
         logging.error(message)
@@ -174,11 +179,15 @@ def run_cycle(
 
     _resume_pending_open(client, state, positions, dry_run, pause, read_attempts, safety_lines, fail)
     _restore_reappeared(state, positions.positions)
-    _reconcile_closed(client, state, positions.positions, shapes, log_shapes, safety_lines, fail)
+    _reconcile_closed(
+        client, state, positions.positions, shapes, log_shapes, safety_lines, fail, cfg.journal_path.parent
+    )
     _rescue_open_protections(client, state, dry_run, pause, read_attempts, safety_lines, fail)
 
     if orders.ok:
-        _safety_check(client, state, positions.positions, orders, dry_run, safety_lines, fail)
+        _safety_check(
+            client, state, positions.positions, orders, dry_run, safety_lines, fail, cfg.journal_path.parent
+        )
     else:
         logging.error("Contrôle des stops sauté : liste TP/SL illisible.")
 
@@ -248,6 +257,7 @@ def run_cycle(
                 )
             strategy_lines[:0] = prefix
 
+    _write_equity(cfg, capital, positions.positions, bool(run_all and latest is not None), moment)
     return _finish(
         cfg, state, shapes, log_shapes, errors, safety_lines, strategy_lines, latest, dry_run, moment
     )
@@ -343,7 +353,7 @@ def _restore_reappeared(state: dict, positions: list[LivePosition]) -> None:
             logging.info("%s : la position %s est réapparue, le suivi reprend.", coin, pid)
 
 
-def _reconcile_closed(client, state, positions, shapes, log_shapes, lines, fail) -> None:
+def _reconcile_closed(client, state, positions, shapes, log_shapes, lines, fail, logs_dir) -> None:
     live_ids = {position.position_id for position in positions}
     for coin, tracked in list(state.get("positions", {}).items()):
         pid = tracked.get("positionId")
@@ -380,9 +390,11 @@ def _reconcile_closed(client, state, positions, shapes, log_shapes, lines, fail)
         if was_stop:
             state["stop_blocks"][coin] = tracked.get("side")
             lines.append(close_line(coin, "Stop", trade.realized_pnl))
+            _complete_csv(logs_dir, str(pid), "Stop", trade)
             logging.info("%s : sortie au stop, sens %s bloqué jusqu'au croisement inverse.", coin, tracked.get("side"))
         else:
             lines.append(close_line(coin, "Sortie hors stop", trade.realized_pnl))
+            _complete_csv(logs_dir, str(pid), "autre", trade)
             logging.info("%s : position disparue hors stop, pas de blocage.", coin)
 
 
@@ -431,7 +443,7 @@ def _rescue_open_protections(client, state, dry_run, sleeper, attempts, lines, f
             fail(f"{coin} : stop toujours non confirmé et fermeture non vérifiée")
 
 
-def _safety_check(client, state, positions, orders: StopOrdersRead, dry_run, lines, fail) -> None:
+def _safety_check(client, state, positions, orders: StopOrdersRead, dry_run, lines, fail, logs_dir) -> None:
     live = {position.position_id: position for position in positions}
     order_sls: dict[str, list[float]] = {}
     for order in orders.orders:
@@ -454,32 +466,42 @@ def _safety_check(client, state, positions, orders: StopOrdersRead, dry_run, lin
         if not isinstance(recorded, (int, float)) or not isinstance(entry, (int, float)) or side not in {"long", "short"}:
             fail(f"{coin} : stop enregistré illisible, rien n'est envoyé")
             continue
-        if not stop_is_valid(side, float(entry), float(recorded)):
-            fail(f"{coin} : stop enregistré incohérent avec l'entrée, rien n'est envoyé")
+        if float(recorded) <= 0:
+            fail(f"{coin} : stop enregistré nul, rien n'est envoyé")
             continue
-        assessment = assess_stop(float(recorded), live_position.stop_loss, order_sls.get(pid, []), True)
-        if assessment.status == "ok":
+        observed = order_sls.get(pid, [])
+        _init_trail_fields(tracked, observed)
+        recorded = float(tracked.get("sl") or recorded)
+        action = safety_action(side, recorded, observed)
+        if action == "ok":
             continue
-        if assessment.status == "unknown":
-            fail(f"{coin} : {assessment.message}")
-            continue
-        logging.error("%s : %s. Repose du stop à %s.", coin, assessment.message, fmt_num(float(recorded)))
-        if dry_run:
-            lines.append(f"SIMULATION — {coin}, Prix du SL qui serait reposé {fmt_num(float(recorded))}")
-            continue
-        try:
-            client.call_tool(
-                "set_futures_tp_sl",
-                {
-                    "positionId": pid,
-                    "stopLossPrice": float(recorded),
-                    "stopLossCloseFraction": 100,
-                },
+        if action == "adopt":
+            tracked["sl"] = float(observed[0])
+            logging.info(
+                "%s : stop en place plus serré (%s), on le retient sans l'éloigner.",
+                coin,
+                fmt_num(float(observed[0])),
             )
-        except (MoonXError, ToolError) as exc:
-            fail(f"{coin} : impossible de reposer le stop ({exc})")
             continue
-        lines.append(f"{coin}, Prix du SL reposé {fmt_num(float(recorded))}")
+        if action == "ambiguous":
+            fail(f"{coin} : plusieurs stops actifs, aucun ordre envoyé pour ne pas créer de doublon")
+            continue
+        logging.error("%s : stop manquant ou plus éloigné. Repose du SL suivi à %s.", coin, fmt_num(recorded))
+        if dry_run:
+            lines.append(f"SIMULATION — {coin}, Prix du SL qui serait reposé {fmt_num(recorded)}")
+            continue
+        if not _send_stop(client, pid, recorded):
+            _note_order(logs_dir, coin, "sl_repos", recorded, "erreur")
+            fail(f"{coin} : impossible de reposer le stop. L'ancien prix reste celui de l'état.")
+            continue
+        confirmed = _active_stops(client, pid)
+        if confirmed is None or not _exactly_one(confirmed, recorded):
+            _note_order(logs_dir, coin, "sl_repos", recorded, "erreur")
+            fail(f"{coin} : stop reposé non confirmé. L'état conserve {fmt_num(float(tracked['sl']))}.")
+            continue
+        tracked["sl"] = recorded
+        _note_order(logs_dir, coin, "sl_repos", recorded, "OK")
+        lines.append(f"{coin}, Prix du SL reposé {fmt_num(recorded)}")
 
 
 def _load_candles(client, state, now_ms, shapes, log_shapes, fail) -> tuple[dict, int | None]:
@@ -569,7 +591,9 @@ def _trade_coin(
 
     review = state.get("pending_close_reviews", {}).get(coin)
     if isinstance(review, dict):
-        resolved = _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail)
+        resolved = _resolve_review(
+            client, state, coin, review, shapes, log_shapes, lines, fail, cfg.journal_path.parent
+        )
         if not resolved:
             lines.append(coin_line(
                 coin, analysis.close, analysis.ema50, analysis.ema200, _TREND_FR[analysis.trend],
@@ -622,11 +646,15 @@ def _trade_coin(
 
     if decision.action == "rien":
         logging.info("%s : %s", coin, decision.reason)
+        if isinstance(tracked, dict) and position_side in {"long", "short"}:
+            _trail_position(
+                client, state, coin, tracked, candles, analysis, moment, dry_run, lines, fail, cfg.journal_path.parent
+            )
         return False
 
     if decision.action == "retourner" and isinstance(tracked, dict):
         closed_ok = _close_for_reversal(
-            client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail
+            client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail, cfg.journal_path.parent
         )
         if not closed_ok:
             return True
@@ -670,7 +698,7 @@ def _analyze(candles: list[Candle], now_ms: int) -> tuple[Analysis | None, str |
     return Analysis(last.close, ema50, ema200, atr, distance, trend_from_emas(ema50, ema200), last.open_ms), None
 
 
-def _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail) -> bool:
+def _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail, logs_dir) -> bool:
     tracked = review.get("tracked") if isinstance(review.get("tracked"), dict) else {}
     pid = review.get("positionId")
     outcome, trade = _find_trade(client, str(pid), shapes, log_shapes)
@@ -683,12 +711,14 @@ def _resolve_review(client, state, coin, review, shapes, log_shapes, lines, fail
     if was_stop:
         state["stop_blocks"][coin] = tracked.get("side")
         lines.append(close_line(coin, "Stop", trade.realized_pnl))
+        _complete_csv(logs_dir, str(pid), "Stop", trade)
     else:
         lines.append(close_line(coin, "Sortie hors stop", trade.realized_pnl))
+        _complete_csv(logs_dir, str(pid), "autre", trade)
     return True
 
 
-def _close_for_reversal(client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail) -> bool:
+def _close_for_reversal(client, state, coin, tracked, positions, dry_run, shapes, log_shapes, lines, fail, logs_dir) -> bool:
     pid = tracked.get("positionId")
     if not isinstance(pid, str):
         fail(f"{coin} : clôture impossible, positionId illisible")
@@ -700,6 +730,7 @@ def _close_for_reversal(client, state, coin, tracked, positions, dry_run, shapes
         return True
     error = close_full(client, pid, dry_run=False)
     if error:
+        _note_order(logs_dir, coin, "cloture", None, "erreur")
         fail(f"{coin} : clôture d'inversion refusée ({error}). Pas d'ouverture dans l'autre sens.")
         return False
     live, read_error = _positions_now(client)
@@ -711,6 +742,8 @@ def _close_for_reversal(client, state, coin, tracked, positions, dry_run, shapes
     state["positions"].pop(coin, None)
     positions[:] = [position for position in positions if position.position_id != pid]
     lines.append(close_line(coin, "Inversion", pnl))
+    _note_order(logs_dir, coin, "cloture", trade.exit_price if trade is not None else None, "OK")
+    _complete_csv(logs_dir, pid, "Inversion", trade)
     return True
 
 
@@ -874,9 +907,11 @@ def _open_new(
                 stop_loss=float(result.position["sl"]),
             )
         )
+        _remember_open(cfg.journal_path.parent, coin, result.position)
         save_state(cfg.state_path, state)
         return "no"
     if result.status == "error":
+        _note_order(cfg.journal_path.parent, coin, "ouverture", price, "erreur")
         return "retry"
     return "no"
 
@@ -1059,3 +1094,190 @@ def _fmt_ms(value: int | None) -> str:
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _safe_history(cfg: Config, action) -> None:
+    try:
+        action(History(cfg.journal_path.parent))
+    except Exception as exc:
+        logging.error("Historique non écrit : %s", exc)
+
+
+def _note_order(logs_dir, coin: str, kind: str, price: float | None, result: str) -> None:
+    try:
+        History(logs_dir).record_order(_utc_now(), coin, kind, price, result)
+    except Exception as exc:
+        logging.error("Ordre non journalisé : %s", exc)
+
+
+def _complete_csv(logs_dir, position_id: str, reason: str, trade: ClosedTrade | None) -> None:
+    try:
+        History(logs_dir).complete_trade(
+            position_id,
+            _utc_now(),
+            None if trade is None else trade.exit_price,
+            reason,
+            None if trade is None else trade.realized_pnl,
+            None if trade is None else trade.fees,
+        )
+    except Exception as exc:
+        logging.error("Trade non complété dans l'historique : %s", exc)
+
+
+def _remember_open(logs_dir, coin: str, tracked: dict) -> None:
+    try:
+        history = History(logs_dir)
+        entry = tracked.get("entry")
+        sl = tracked.get("sl")
+        notional = tracked.get("notional")
+        distance = tracked.get("D")
+        risk = None
+        if isinstance(notional, (int, float)) and isinstance(distance, (int, float)):
+            risk = float(notional) * float(distance)
+        history.upsert_open_trade(
+            {
+                "position_id": tracked.get("positionId"),
+                "crypto": coin,
+                "sens": tracked.get("side") or "",
+                "ouverture_utc": tracked.get("opened_at") or _utc_now(),
+                "prix_entree": entry if isinstance(entry, (int, float)) else "",
+                "levier": tracked.get("leverage") or "",
+                "marge": tracked.get("margin") if isinstance(tracked.get("margin"), (int, float)) else "",
+                "notionnel": notional if isinstance(notional, (int, float)) else "",
+                "sl_initial": tracked.get("initial_sl") if isinstance(tracked.get("initial_sl"), (int, float)) else sl,
+                "risque_usdt": risk if risk is not None else "",
+                "d_pct": float(distance) * 100 if isinstance(distance, (int, float)) else "",
+            }
+        )
+        if isinstance(entry, (int, float)):
+            history.record_order(str(tracked.get("opened_at") or _utc_now()), coin, "ouverture", float(entry), "OK")
+        if isinstance(sl, (int, float)):
+            history.record_order(str(tracked.get("opened_at") or _utc_now()), coin, "pose_sl", float(sl), "OK")
+    except Exception as exc:
+        logging.error("Ouverture non journalisée : %s", exc)
+
+
+def _write_equity(cfg: Config, capital: CapitalInfo | None, positions: list[LivePosition], four_hour: bool, moment: int) -> None:
+    if capital is None:
+        return
+    margins = [position.margin for position in positions]
+    margin_used = None if any(value is None for value in margins) else sum(value or 0 for value in margins)
+    unrealized = None
+    if capital.components and isinstance(capital.components.get("unrealized_pnl"), (int, float)):
+        unrealized = float(capital.components["unrealized_pnl"])
+    available = capital.unified_futures_available if capital.unified_futures_available is not None else capital.free_margin
+    stamp = datetime.fromtimestamp(moment / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        History(cfg.journal_path.parent).record_equity(
+            stamp,
+            capital.total,
+            available,
+            margin_used,
+            unrealized,
+            len(positions),
+            four_hour=four_hour,
+        )
+    except Exception as exc:
+        logging.error("Equity non écrite : %s", exc)
+
+
+def _init_trail_fields(tracked: dict, observed: list[float]) -> None:
+    if not isinstance(tracked.get("initial_sl"), (int, float)) and isinstance(tracked.get("sl"), (int, float)):
+        tracked["initial_sl"] = float(tracked["sl"])
+    if not isinstance(tracked.get("best_close"), (int, float)) and isinstance(tracked.get("entry"), (int, float)):
+        tracked["best_close"] = float(tracked["entry"])
+        if len(observed) == 1 and observed[0] > 0:
+            tracked["sl"] = float(observed[0])
+
+
+def _send_stop(client, position_id: str, price: float) -> bool:
+    try:
+        client.call_tool(
+            "set_futures_tp_sl",
+            {"positionId": position_id, "stopLossPrice": price, "stopLossCloseFraction": 100},
+        )
+    except (MoonXError, ToolError):
+        return False
+    return True
+
+
+def _active_stops(client, position_id: str) -> list[float] | None:
+    try:
+        payload = client.call_tool("list_futures_tp_sl_orders", {"status": "active"})
+    except (MoonXError, ToolError):
+        return None
+    parsed = parse_stop_orders(payload)
+    if not parsed.ok:
+        return None
+    return [order.stop_loss for order in parsed.orders if order.position_id == position_id and order.stop_loss is not None]
+
+
+def _exactly_one(prices: list[float], expected: float) -> bool:
+    return len(prices) == 1 and prices_match(expected, prices[0])
+
+
+def _opened_ms(value: object) -> int | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return int(parsed.timestamp() * 1000)
+
+
+def _closes_since(candles: list[Candle], opened_ms: int | None, now_ms: int) -> list[float]:
+    closes: list[float] = []
+    for candle in candles:
+        close_ms = candle.open_ms + FOUR_H_MS
+        if close_ms > now_ms:
+            continue
+        if opened_ms is not None and close_ms < opened_ms:
+            continue
+        closes.append(candle.close)
+    return closes
+
+
+def _trail_position(client, state, coin, tracked, candles, analysis: Analysis, moment, dry_run, lines, fail, logs_dir) -> None:
+    side = tracked.get("side")
+    entry = tracked.get("entry")
+    current = tracked.get("sl")
+    if side not in {"long", "short"} or not isinstance(entry, (int, float)) or not isinstance(current, (int, float)):
+        return
+    if float(current) <= 0:
+        return
+    observed = _active_stops(client, str(tracked.get("positionId")))
+    _init_trail_fields(tracked, observed or [])
+    current = float(tracked.get("sl") or current)
+    remembered = tracked.get("best_close")
+    plan = plan_trail(
+        side,
+        float(entry),
+        current,
+        analysis.atr,
+        _closes_since(candles, _opened_ms(tracked.get("opened_at")), moment),
+        float(remembered) if isinstance(remembered, (int, float)) else None,
+    )
+    tracked["best_close"] = plan.best
+    if plan.proposed_sl is None:
+        return
+    if dry_run:
+        lines.append("SIMULATION — " + trail_line(coin, plan.current_sl, plan.proposed_sl, plan.best, analysis.atr))
+        return
+    sent = _send_stop(client, str(tracked.get("positionId")), plan.proposed_sl)
+    confirmed = False
+    if sent:
+        prices = _active_stops(client, str(tracked.get("positionId")))
+        confirmed = prices is not None and _exactly_one(prices, plan.proposed_sl)
+        if not confirmed:
+            _send_stop(client, str(tracked.get("positionId")), plan.current_sl)
+    kept = kept_stop(plan.current_sl, plan.proposed_sl, sent, confirmed)
+    tracked["sl"] = kept
+    if kept == plan.proposed_sl:
+        tracked["sl_updated_at"] = _utc_now()
+        _note_order(logs_dir, coin, "deplacement_sl", plan.proposed_sl, "OK")
+        lines.append(trail_line(coin, plan.current_sl, plan.proposed_sl, plan.best, analysis.atr))
+        logging.info("%s : stop suiveur déplacé.", coin)
+        return
+    _note_order(logs_dir, coin, "deplacement_sl", plan.proposed_sl, "erreur")
+    fail(f"{coin} : déplacement du stop non confirmé, ancien SL {fmt_num(plan.current_sl)} conservé.")

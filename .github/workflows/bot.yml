@@ -60,7 +60,7 @@ jobs:
         run: |
           git config user.name "enzo-trend-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/state.json logs/journal.md
+          git add state/state.json logs/journal.md logs/equity.csv logs/trades.csv logs/orders.csv
           if [ -f logs/formes-premier-run.json ]; then
             git add logs/formes-premier-run.json
           fi

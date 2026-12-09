@@ -6,7 +6,7 @@ Bot de suivi de tendance sur les futures USDT de MoonX. Il est mécanique : aucu
 
 ## Risque
 
-Le mode BOOSTER peut faire perdre **plus de 80 % du capital** avant un rétablissement. Sur le backtest 2021–2026, le pire creux est d'environ **−84 %** (environ −70 % en mode AGRESSIF). Il n'y a pas de take-profit : une position sort par son stop, ou quand la tendance 4h s'inverse. Le stop ne recule jamais (pas de trailing, pas de break-even, pas de renforcement).
+Le mode BOOSTER peut faire perdre **plus de 80 % du capital** avant un rétablissement. Sur le backtest 2021–2026, le pire creux est d'environ **−84 %** (environ −70 % en mode AGRESSIF). Il n'y a pas de take-profit : une position sort par son stop, ou quand la tendance 4h s'inverse. Le stop est suiveur : il se resserre, il ne recule jamais, et il n'y a pas de renforcement.
 
 Le capital visé au départ est petit (environ 20 €, soit **21,7 USDT** au taux BCE du 08/12/2026 : 1 € = 1,0846 $). Le bot recalcule le capital à chaque passage à partir du compte, il ne fige pas 21,7.
 
@@ -16,7 +16,7 @@ Univers, et rien d'autre : **BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, LINK, INJ
 
 GitHub ne sait pas lancer une action toutes les minutes. Le workflow tourne **toutes les 5 minutes** (`cron: */5 * * * *`, heure UTC). Deux choses :
 
-1. **Contrôle de sécurité, à chaque passage.** Pour chaque position **ouverte par le bot**, on vérifie que le stop enregistré est bien chez MoonX, au même prix. S'il manque ou s'il a changé, on le repose avec `set_futures_tp_sl`. Rien d'autre n'est modifié.
+1. **Contrôle de sécurité, à chaque passage.** Pour chaque position **ouverte par le bot**, on vérifie que le stop **suivi** (le SL actuel, pas le stop du premier jour) est bien chez MoonX. S'il manque ou s'il est plus éloigné, on le repose. S'il est déjà plus serré, on le garde et on ne l'éloigne pas. Rien d'autre n'est modifié.
 2. **Stratégie, seulement si une bougie 4h s'est close** depuis le dernier passage (00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC). On compare l'horodatage mémorisé dans `state/state.json` à la dernière bougie close. Un cron en retard ne rate pas la bougie, et ne la traite qu'une fois.
 
 Indicateurs, sur les bougies **déjà closes** uniquement : EMA 50 et EMA 200 des clôtures (alpha = 2/(n+1), première valeur = moyenne simple), ATR 20 de Wilder. Distance de stop **D = 4 × ATR(20) / clôture**.
@@ -24,10 +24,34 @@ Indicateurs, sur les bougies **déjà closes** uniquement : EMA 50 et EMA 200 de
 - Tendance haussière si EMA50 > EMA200, baissière si EMA50 < EMA200.
 - Pas de position : on ouvre dans le sens de la tendance, sauf blocage après stop.
 - Long alors que la tendance devient baissière (ou l'inverse) : on ferme, puis on ouvre dans l'autre sens.
-- Déjà dans le bon sens : on ne fait rien, et on ne touche pas au stop.
+- Déjà dans le bon sens : pas de nouvelle position. Le stop suiveur peut se resserrer (voir plus bas).
 - Si la dernière sortie du bot est au prix du stop (ou une liquidation), ce sens reste bloqué jusqu'au croisement inverse des EMA.
 
 Levier : **L = plancher de 1 / (1,5 × D + 0,005)**, entre **1x et 20x**. Exemple : D = 7,5 % → 8x. Notionnel = capital × R / D. Marge = notionnel / L. La somme des marges ne dépasse pas **80 %** du capital. Sinon la taille est réduite, ou le trade est sauté s'il passerait sous le minimum.
+
+## Stop suiveur
+
+À chaque run 4h, pour chaque position du bot (jamais une position manuelle) :
+
+- meilleure clôture 4h depuis l'ouverture, en partant du prix d'entrée (short : la plus basse, long : la plus haute) ;
+- stop candidat = cette clôture + 4 × ATR(20) pour un short, ou − 4 × ATR(20) pour un long ;
+- le stop ne recule pas : short = le plus bas des deux, long = le plus haut ;
+- on n'envoie l'ordre que si le nouveau stop est plus serré d'au moins 0,1 % ;
+- `set_futures_tp_sl` remplace le stop de cette position. On vérifie qu'il reste exactement un stop actif au nouveau prix. Si l'appel échoue, l'ancien stop est conservé.
+
+L'état mémorise le SL actuel, la meilleure clôture et la date de mise à jour. Pour les positions déjà ouvertes, la première fois : meilleure clôture = prix d'entrée, SL actuel = stop actif lu sur MoonX.
+
+## Historique (bilan)
+
+Chaque passage met à jour trois fichiers, sans jamais y écrire l'URL ni le jeton. Le workflow les commit avec l'état. Les nombres utilisent le point décimal.
+
+| Fichier | Contenu |
+| --- | --- |
+| `logs/equity.csv` | Une ligne par run 4h, et au plus une par heure pour les contrôles entre deux bougies. Colonnes : `horodatage_utc`, `capital_total`, `solde_dispo_futures`, `marge_engagee`, `pnl_latent`, `nb_positions`. |
+| `logs/trades.csv` | Une ligne par trade du bot, complétée à la fermeture. Colonnes : `position_id`, `crypto`, `sens`, `ouverture_utc`, `prix_entree`, `levier`, `marge`, `notionnel`, `sl_initial`, `risque_usdt`, `d_pct`, `fermeture_utc`, `prix_sortie`, `raison` (`Stop`, `Inversion` ou `autre`), `pnl_realise`, `frais`, `duree_heures`. |
+| `logs/orders.csv` | Chaque ordre envoyé. Colonnes : `horodatage_utc`, `crypto`, `type` (`ouverture`, `cloture`, `pose_sl`, `deplacement_sl`, `sl_repos`), `prix`, `resultat` (`OK` ou `erreur`). |
+
+La première ligne d'equity et les 9 shorts ouverts le 08/12/2026 vers 21:20 UTC sont repris de l'état et du journal de ce run. Le solde dispo de cette ligne est la lecture du compte au début du run (17,9482 USDT) ; la marge engagée est la somme des marges alors ouvertes. Les frais ne sont remplis que si MoonX les donne.
 
 ## Sécurité (compte réel dès le premier passage)
 

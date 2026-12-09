@@ -58,6 +58,25 @@ def sizing_line(coin: str, target: float | None, minimum: float | None, decision
     return f"{coin}, Notionnel cible {target_text}, Minimum lu {min_text}, Décision {decision}"
 
 
+def fmt_price(value: float) -> str:
+    if value >= 1000:
+        digits = 2
+    elif value >= 1:
+        digits = 4
+    elif value >= 0.01:
+        digits = 6
+    else:
+        digits = 8
+    return fmt_num(value, digits)
+
+
+def trail_line(coin: str, old: float, new: float, best: float, atr: float) -> str:
+    return (
+        f"{coin}, ancien SL {fmt_price(old)}, nouveau SL {fmt_price(new)}, "
+        f"meilleure clôture {fmt_price(best)}, ATR {fmt_price(atr)}"
+    )
+
+
 def close_line(coin: str, reason: str, pnl: float | None) -> str:
     pnl_text = f"{fmt_num(pnl)} USDT" if pnl is not None else "inconnu"
     return f"{coin}, Raison {reason}, PnL {pnl_text}"

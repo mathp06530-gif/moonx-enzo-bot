@@ -308,6 +308,9 @@ def _protect_existing(
         "notional": notional,
         "opened_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sl_confirmed": True,
+        "initial_sl": expected,
+        "best_close": created.entry,
+        "sl_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     return OpenResult("opened", f"{coin} : position ouverte, stop confirmé", position=record)
 

@@ -107,6 +107,7 @@ class ClosedTrade:
     realized_pnl: float | None
     status: str | None
     unreadable: bool = False
+    fees: float | None = None
 
 
 def as_number(value: Any) -> float | None:
@@ -953,6 +954,9 @@ def parse_trade_history(payload: Any) -> ParseResult:
         )
         if pnl_error:
             return ParseResult(False, pnl_error)
+        fees, fees_error = _pick_agreeing(row, ("fee", "fees", "commission"), "historique")
+        if fees_error:
+            fees = None
         status = row.get("status")
         status_text = status.strip() if isinstance(status, str) else None
         unreadable = pid is None or exit_price is None
@@ -965,6 +969,7 @@ def parse_trade_history(payload: Any) -> ParseResult:
                 realized_pnl=pnl,
                 status=status_text,
                 unreadable=unreadable,
+                fees=fees,
             )
         )
     return ParseResult(True, value=trades)
