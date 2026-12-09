@@ -55,3 +55,20 @@ Tant que `shapes_logged` est faux dans l'état, le premier passage écrit aussi 
 - [INJ] | Clôture 4h 5,07 | EMA50 5,51 | EMA200 6,38 | Tendance B | ATR20 0,23 | D 18,09 % | Position Aucune | Blocage N | Action Ouverture
 - INJ, Notionnel cible 2,99, Minimum lu 5,00, Décision Sauté : minimum
 - INJ : min × D dépasse 1,5 × R × capital
+
+## 2026-12-09 05:03 UTC — run stratégie (réel)
+- TRADING RÉEL.
+- Bougie 4h ouverte le 2026-12-09 00:00 UTC.
+- Capital 18,30 USDT (unifiedBalance.total (17.9167) + PnL latent (0.38185270406681693) + LOCKED_MARGIN ajouté (0.0). LOCKED_MARGIN non ajouté : marge bloquée nulle, ou déjà dans le total (availableFor.futures + LOCKED_MARGIN ≈ total). Hypothèse : total est le solde cash unifié, marge engagée comprise, sans le PnL latent (ajouté à part).). Mode BOOSTER, R = 3,00 %.
+- [BTC] | Clôture 4h 47441,34 | EMA50 50321,19 | EMA200 60675,36 | Tendance B | ATR20 1620,19 | D 13,66 % | Position Short | Blocage N | Action Rien
+- [ETH] | Clôture 4h 1422,28 | EMA50 1503,41 | EMA200 1761,61 | Tendance B | ATR20 46,51 | D 13,08 % | Position Short | Blocage N | Action Rien
+- [BNB] | Clôture 4h 444,60 | EMA50 480,23 | EMA200 564,71 | Tendance B | ATR20 12,92 | D 11,63 % | Position Short | Blocage N | Action Rien
+- [SOL] | Clôture 4h 59,58 | EMA50 63,25 | EMA200 73,94 | Tendance B | ATR20 2,00 | D 13,42 % | Position Short | Blocage N | Action Rien
+- [XRP] | Clôture 4h 0,79 | EMA50 0,82 | EMA200 0,96 | Tendance B | ATR20 0,02 | D 11,92 % | Position Short | Blocage N | Action Rien
+- [ADA] | Clôture 4h 0,13 | EMA50 0,13 | EMA200 0,15 | Tendance B | ATR20 0,00 | D 12,25 % | Position Short | Blocage N | Action Rien
+- [DOGE] | Clôture 4h 0,05 | EMA50 0,05 | EMA200 0,06 | Tendance B | ATR20 0,00 | D 13,13 % | Position Short | Blocage N | Action Rien
+- [AVAX] | Clôture 4h 5,64 | EMA50 5,89 | EMA200 6,90 | Tendance B | ATR20 0,17 | D 12,26 % | Position Short | Blocage N | Action Rien
+- [LINK] | Clôture 4h 7,18 | EMA50 7,94 | EMA200 9,17 | Tendance B | ATR20 0,23 | D 13,09 % | Position Short | Blocage N | Action Rien
+- [INJ] | Clôture 4h 5,05 | EMA50 5,49 | EMA200 6,37 | Tendance B | ATR20 0,22 | D 17,63 % | Position Aucune | Blocage N | Action Ouverture
+- INJ, Notionnel cible 3,11, Minimum lu 5,00, Décision Sauté : minimum
+- INJ : min × D dépasse 1,5 × R × capital
