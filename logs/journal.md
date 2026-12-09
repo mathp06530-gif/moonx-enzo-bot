@@ -72,3 +72,29 @@ Tant que `shapes_logged` est faux dans l'état, le premier passage écrit aussi 
 - [INJ] | Clôture 4h 5,05 | EMA50 5,49 | EMA200 6,37 | Tendance B | ATR20 0,22 | D 17,63 % | Position Aucune | Blocage N | Action Ouverture
 - INJ, Notionnel cible 3,11, Minimum lu 5,00, Décision Sauté : minimum
 - INJ : min × D dépasse 1,5 × R × capital
+
+## 2026-12-09 08:55 UTC — run stratégie (réel)
+- TRADING RÉEL.
+- Bougie 4h ouverte le 2026-12-09 04:00 UTC.
+- Capital 17,69 USDT (unifiedBalance.total (17.9167) + PnL latent (-0.2234244074892953) + LOCKED_MARGIN ajouté (0.0). LOCKED_MARGIN non ajouté : marge bloquée nulle, ou déjà dans le total (availableFor.futures + LOCKED_MARGIN ≈ total). Hypothèse : total est le solde cash unifié, marge engagée comprise, sans le PnL latent (ajouté à part).). Mode BOOSTER, R = 3,00 %.
+- [BTC] | Clôture 4h 48267,71 | EMA50 50240,67 | EMA200 60554,01 | Tendance B | ATR20 1601,09 | D 13,27 % | Position Short | Blocage N | Action Rien
+- BTC, ancien SL 54292,83, nouveau SL 53732,42, meilleure clôture 47328,08, ATR 1601,09
+- [ETH] | Clôture 4h 1438,15 | EMA50 1500,85 | EMA200 1758,48 | Tendance B | ATR20 45,81 | D 12,74 % | Position Short | Blocage N | Action Rien
+- ETH, ancien SL 1627,66, nouveau SL 1605,51, meilleure clôture 1422,28, ATR 45,8083
+- [BNB] | Clôture 4h 449,84 | EMA50 479,04 | EMA200 563,58 | Tendance B | ATR20 12,76 | D 11,34 % | Position Short | Blocage N | Action Rien
+- BNB, ancien SL 502,0772, nouveau SL 495,6233, meilleure clôture 444,6000, ATR 12,7558
+- [SOL] | Clôture 4h 60,32 | EMA50 63,14 | EMA200 73,81 | Tendance B | ATR20 1,97 | D 13,08 % | Position Short | Blocage N | Action Rien
+- SOL, ancien SL 68,4244, nouveau SL 67,4673, meilleure clôture 59,5800, ATR 1,9718
+- [XRP] | Clôture 4h 0,80 | EMA50 0,82 | EMA200 0,96 | Tendance B | ATR20 0,02 | D 11,64 % | Position Short | Blocage N | Action Rien
+- XRP, ancien SL 0,888380, nouveau SL 0,880206, meilleure clôture 0,787400, ATR 0,023202
+- [ADA] | Clôture 4h 0,13 | EMA50 0,13 | EMA200 0,15 | Tendance B | ATR20 0,00 | D 11,98 % | Position Short | Blocage N | Action Rien
+- ADA, ancien SL 0,145261, nouveau SL 0,142395, meilleure clôture 0,127000, ATR 0,00384873
+- [DOGE] | Clôture 4h 0,05 | EMA50 0,05 | EMA200 0,06 | Tendance B | ATR20 0,00 | D 12,81 % | Position Short | Blocage N | Action Rien
+- DOGE, ancien SL 0,055568, nouveau SL 0,054448, meilleure clôture 0,048210, ATR 0,00155954
+- [AVAX] | Clôture 4h 5,68 | EMA50 5,88 | EMA200 6,89 | Tendance B | ATR20 0,17 | D 11,93 % | Position Short | Blocage N | Action Rien
+- AVAX, ancien SL 6,4337, nouveau SL 6,3151, meilleure clôture 5,6370, ATR 0,169523
+- [LINK] | Clôture 4h 7,25 | EMA50 7,91 | EMA200 9,15 | Tendance B | ATR20 0,23 | D 12,74 % | Position Short | Blocage N | Action Rien
+- LINK, ancien SL 8,3032, nouveau SL 8,1011, meilleure clôture 7,1770, ATR 0,231017
+- [INJ] | Clôture 4h 5,14 | EMA50 5,48 | EMA200 6,36 | Tendance B | ATR20 0,22 | D 17,17 % | Position Aucune | Blocage N | Action Ouverture
+- INJ, Notionnel cible 3,09, Minimum lu 5,00, Décision Sauté : minimum
+- INJ : min × D dépasse 1,5 × R × capital
