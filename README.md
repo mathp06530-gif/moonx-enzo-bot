@@ -41,6 +41,10 @@ Levier : **L = plancher de 1 / (1,5 × D + 0,005)**, entre **1x et 20x**. Exempl
 
 L'état mémorise le SL actuel, la meilleure clôture et la date de mise à jour. Pour les positions déjà ouvertes, la première fois : meilleure clôture = prix d'entrée, SL actuel = stop actif lu sur MoonX.
 
+## Take-profit partiel
+
+À l'ouverture, et au run 4h suivant pour une position qui n'en a pas encore : TP = entrée − 1 × ATR(20) (short) ou entrée + 1 × ATR(20) (long), clôture de **50 %** seulement. L'ordre renvoie aussi le stop actuel, au même prix, pour ne pas l'effacer. On ne le pose pas si la moitié du notionnel est sous le minimum d'ordre (`TP partiel sauté : moitié sous le minimum`), ni si le cours a déjà dépassé ce niveau. Quand cette moitié est sortie, le stop du reste passe au prix d'entrée s'il est plus serré, puis le suiveur et l'inversion de tendance continuent. Pas de second take-profit.
+
 ## Historique (bilan)
 
 Chaque passage met à jour trois fichiers, sans jamais y écrire l'URL ni le jeton. Le workflow les commit avec l'état. Les nombres utilisent le point décimal.
@@ -49,7 +53,7 @@ Chaque passage met à jour trois fichiers, sans jamais y écrire l'URL ni le jet
 | --- | --- |
 | `logs/equity.csv` | Une ligne par run 4h, et au plus une par heure pour les contrôles entre deux bougies. Colonnes : `horodatage_utc`, `capital_total`, `solde_dispo_futures`, `marge_engagee`, `pnl_latent`, `nb_positions`. |
 | `logs/trades.csv` | Une ligne par trade du bot, complétée à la fermeture. Colonnes : `position_id`, `crypto`, `sens`, `ouverture_utc`, `prix_entree`, `levier`, `marge`, `notionnel`, `sl_initial`, `risque_usdt`, `d_pct`, `fermeture_utc`, `prix_sortie`, `raison` (`Stop`, `Inversion` ou `autre`), `pnl_realise`, `frais`, `duree_heures`. |
-| `logs/orders.csv` | Chaque ordre envoyé. Colonnes : `horodatage_utc`, `crypto`, `type` (`ouverture`, `cloture`, `pose_sl`, `deplacement_sl`, `sl_repos`), `prix`, `resultat` (`OK` ou `erreur`). |
+| `logs/orders.csv` | Chaque ordre envoyé. Colonnes : `horodatage_utc`, `crypto`, `type` (`ouverture`, `cloture`, `pose_sl`, `deplacement_sl`, `sl_repos`, `tp_partiel`, `tp_partiel_rempli`), `prix`, `resultat` (`OK` ou `erreur`). Une moitié sortie est aussi une ligne `raison = TP partiel` dans `trades.csv`, identifiant `positionId#partiel`, sans fermer la ligne du reste. |
 
 La première ligne d'equity et les 9 shorts ouverts le 08/12/2026 vers 21:20 UTC sont repris de l'état et du journal de ce run. Le solde dispo de cette ligne est la lecture du compte au début du run (17,9482 USDT) ; la marge engagée est la somme des marges alors ouvertes. Les frais ne sont remplis que si MoonX les donne.
 

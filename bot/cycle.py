@@ -30,6 +30,13 @@ from bot.journal import (
     trail_line,
 )
 from bot.mcp_client import MoonXError, ToolError
+from bot.partial_tp import (
+    breakeven_stop,
+    half_clears_minimum,
+    partial_tp_price,
+    price_passed_tp,
+    size_roughly_halved,
+)
 from bot.parsing import (
     Candle,
     CapitalInfo,
@@ -190,6 +197,9 @@ def run_cycle(
         )
     else:
         logging.error("Contrôle des stops sauté : liste TP/SL illisible.")
+    _watch_partial_fills(
+        client, state, positions.positions, dry_run, safety_lines, fail, cfg.journal_path.parent
+    )
 
     candle_book, latest = _load_candles(client, state, moment, shapes, log_shapes, fail)
     run_all = should_run_strategy(
@@ -650,6 +660,19 @@ def _trade_coin(
             _trail_position(
                 client, state, coin, tracked, candles, analysis, moment, dry_run, lines, fail, cfg.journal_path.parent
             )
+            _offer_partial_tp(
+                client,
+                state,
+                cfg,
+                coin,
+                tracked,
+                analysis.atr,
+                analysis.close,
+                description_min,
+                dry_run,
+                lines,
+                fail,
+            )
         return False
 
     if decision.action == "retourner" and isinstance(tracked, dict):
@@ -907,7 +930,21 @@ def _open_new(
                 stop_loss=float(result.position["sl"]),
             )
         )
+        result.position["atr_signal"] = analysis.atr
         _remember_open(cfg.journal_path.parent, coin, result.position)
+        _offer_partial_tp(
+            client,
+            state,
+            cfg,
+            coin,
+            result.position,
+            analysis.atr,
+            float(result.position["entry"]),
+            description_min,
+            dry_run,
+            lines,
+            fail,
+        )
         save_state(cfg.state_path, state)
         return "no"
     if result.status == "error":
@@ -1236,6 +1273,205 @@ def _closes_since(candles: list[Candle], opened_ms: int | None, now_ms: int) -> 
             continue
         closes.append(candle.close)
     return closes
+
+
+def _live_notional(position: LivePosition) -> float | None:
+    if position.margin is None or position.leverage is None or position.leverage == 0:
+        return None
+    return float(position.margin) * float(position.leverage)
+
+
+def _triggered_tp_ids(client) -> set[str]:
+    try:
+        payload = client.call_tool(
+            "list_futures_tp_sl_orders", {"status": "triggered", "limit": 50}
+        )
+    except (MoonXError, ToolError):
+        return set()
+    if not isinstance(payload, list):
+        rows = payload.get("orders") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            rows = payload if isinstance(payload, list) else []
+    else:
+        rows = payload
+    found: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        status = str(row.get("status") or "").strip().lower()
+        if status not in {"triggered", "filled"}:
+            continue
+        kind = " ".join(
+            str(row.get(key) or "") for key in ("type", "orderType", "kind")
+        ).lower()
+        if "take" not in kind and kind.strip() not in {"tp", "takeprofit"} and "profit" not in kind:
+            continue
+        pid = row.get("positionId")
+        if isinstance(pid, str) and pid:
+            found.add(pid)
+    return found
+
+
+def _partial_fill_details(client, position_id: str):
+    try:
+        payload = client.call_tool(
+            "get_futures_trade_history", {"limit": 50, "offset": 0, "mode": "futures"}
+        )
+    except (MoonXError, ToolError):
+        return None
+    parsed = parse_trade_history(payload)
+    if not parsed.ok:
+        return None
+    for trade in parsed.value:
+        status = (trade.status or "").lower()
+        if trade.position_id == position_id and status in {"partially_closed", "partial"}:
+            return trade
+    return None
+
+
+def _watch_partial_fills(client, state, positions, dry_run, lines, fail, logs_dir) -> None:
+    """Repère une moitié déjà sortie et serre le stop au prix d'entrée, sans le relâcher."""
+    by_id = {position.position_id: position for position in positions}
+    triggered = _triggered_tp_ids(client)
+    for coin, tracked in list(state.get("positions", {}).items()):
+        if not isinstance(tracked, dict) or tracked.get("tp_breakeven_fait"):
+            continue
+        pid = tracked.get("positionId")
+        if not isinstance(pid, str):
+            continue
+        live = by_id.get(pid)
+        live_notional = _live_notional(live) if live is not None else None
+        tracked_notional = tracked.get("notional")
+        halved = size_roughly_halved(
+            float(tracked_notional) if isinstance(tracked_notional, (int, float)) else None,
+            live_notional,
+        )
+        filled = pid in triggered or (bool(tracked.get("tp_placed")) and halved)
+        if not filled and not tracked.get("tp_partiel_pris"):
+            continue
+        if not tracked.get("tp_partiel_pris"):
+            tracked["tp_partiel_pris"] = True
+            tracked["tp_placed"] = True
+            exit_price = tracked.get("tp_price")
+            pnl = None
+            fees = None
+            detail = _partial_fill_details(client, pid)
+            if detail is not None:
+                exit_price = detail.exit_price or exit_price
+                pnl = detail.realized_pnl
+                fees = detail.fees
+            lines.append(
+                f"{coin}, TP partiel exécuté, moitié sortie"
+                + (f" à {fmt_num(float(exit_price))}" if isinstance(exit_price, (int, float)) else "")
+            )
+            try:
+                History(logs_dir).record_partial_exit(
+                    pid,
+                    coin,
+                    str(tracked.get("side") or ""),
+                    str(tracked.get("opened_at") or ""),
+                    float(exit_price) if isinstance(exit_price, (int, float)) else None,
+                    _utc_now(),
+                    float(pnl) if isinstance(pnl, (int, float)) else None,
+                    float(fees) if isinstance(fees, (int, float)) else None,
+                    float(tracked_notional) / 2 if isinstance(tracked_notional, (int, float)) else None,
+                )
+                History(logs_dir).record_order(
+                    _utc_now(), coin, "tp_partiel_rempli",
+                    float(exit_price) if isinstance(exit_price, (int, float)) else None,
+                    "OK",
+                )
+            except Exception as exc:
+                logging.error("Sortie partielle non journalisée : %s", exc)
+        side = tracked.get("side")
+        entry = tracked.get("entry")
+        current = tracked.get("sl")
+        if side not in {"long", "short"} or not isinstance(entry, (int, float)) or not isinstance(current, (int, float)):
+            continue
+        target = breakeven_stop(side, float(current), float(entry))
+        if target is None:
+            tracked["tp_breakeven_fait"] = True
+            continue
+        if dry_run:
+            lines.append(
+                f"SIMULATION — {coin}, SL au seuil de rentabilité {fmt_num(target)} (actuel {fmt_num(float(current))})"
+            )
+            continue
+        if not _send_stop(client, pid, target):
+            _note_order(logs_dir, coin, "deplacement_sl", target, "erreur")
+            fail(f"{coin} : stop au seuil de rentabilité non envoyé, SL {fmt_num(float(current))} conservé.")
+            continue
+        prices = _active_stops(client, pid)
+        if prices is None or not any(prices_match(target, price) for price in prices):
+            _send_stop(client, pid, float(current))
+            _note_order(logs_dir, coin, "deplacement_sl", target, "erreur")
+            fail(f"{coin} : seuil de rentabilité non confirmé, ancien SL conservé.")
+            continue
+        tracked["sl"] = target
+        tracked["sl_updated_at"] = _utc_now()
+        tracked["tp_breakeven_fait"] = True
+        _note_order(logs_dir, coin, "deplacement_sl", target, "OK")
+        lines.append(f"{coin}, SL au seuil de rentabilité {fmt_num(target)}")
+
+
+def _offer_partial_tp(client, state, cfg, coin, tracked, atr, price, description_min, dry_run, lines, fail) -> None:
+    if tracked.get("tp_partiel_pris") or tracked.get("tp_placed") or tracked.get("tp_depasse"):
+        return
+    side = tracked.get("side")
+    entry = tracked.get("entry")
+    current_sl = tracked.get("sl")
+    notional = tracked.get("notional")
+    if side not in {"long", "short"} or not isinstance(entry, (int, float)):
+        return
+    if not isinstance(current_sl, (int, float)) or float(current_sl) <= 0:
+        return
+    minimum = _minimum_for(coin, state, cfg.min_notional, description_min)
+    notion = float(notional) if isinstance(notional, (int, float)) else None
+    if not half_clears_minimum(notion, minimum):
+        lines.append(f"{coin}, TP partiel sauté : moitié sous le minimum")
+        logging.info("%s : TP partiel sauté : moitié sous le minimum.", coin)
+        return
+    signal_atr = tracked.get("atr_signal")
+    used_atr = float(signal_atr) if isinstance(signal_atr, (int, float)) and signal_atr > 0 else float(atr)
+    tp = partial_tp_price(side, float(entry), used_atr)
+    if tp is None:
+        return
+    if price_passed_tp(side, float(price), tp):
+        tracked["tp_depasse"] = True
+        lines.append(f"{coin}, TP partiel non posé : le cours a déjà dépassé {fmt_num(tp)}")
+        return
+    tracked["tp_price"] = tp
+    tracked["atr_signal"] = used_atr
+    if dry_run:
+        lines.append(f"SIMULATION — {coin}, TP partiel {fmt_num(tp)}, fraction 50 %")
+        return
+    try:
+        client.call_tool(
+            "set_futures_tp_sl",
+            {
+                "positionId": tracked.get("positionId"),
+                "stopLossPrice": float(current_sl),
+                "takeProfitPrice": tp,
+                "takeProfitCloseFraction": 50,
+            },
+        )
+    except (MoonXError, ToolError) as exc:
+        _note_order(cfg.journal_path.parent, coin, "tp_partiel", tp, "erreur")
+        fail(f"{coin} : take-profit partiel refusé ({exc}). Stop inchangé.")
+        return
+    stops = _active_stops(client, str(tracked.get("positionId")))
+    if stops is None or not any(prices_match(float(current_sl), item) for item in stops):
+        restored = _send_stop(client, str(tracked.get("positionId")), float(current_sl))
+        _note_order(cfg.journal_path.parent, coin, "tp_partiel", tp, "erreur")
+        if not restored:
+            fail(f"{coin} : le take-profit a été envoyé mais le stop n'est plus confirmé.")
+        else:
+            fail(f"{coin} : take-profit posé, stop d'origine reposé car il n'était plus visible.")
+        return
+    tracked["tp_placed"] = True
+    _note_order(cfg.journal_path.parent, coin, "tp_partiel", tp, "OK")
+    lines.append(f"{coin}, TP partiel posé {fmt_num(tp)}, fraction 50 %")
+    logging.info("%s : take-profit partiel posé à %s, stop laissé à %s.", coin, fmt_num(tp), fmt_num(float(current_sl)))
 
 
 def _trail_position(client, state, coin, tracked, candles, analysis: Analysis, moment, dry_run, lines, fail, logs_dir) -> None:

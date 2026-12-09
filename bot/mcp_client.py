@@ -80,16 +80,27 @@ def _guard_open(args: dict) -> None:
 
 
 def _guard_set_sl(args: dict) -> None:
+    """Stop seul, ou stop inchangé accompagné d'un take-profit partiel de 50 %."""
     if not isinstance(args.get("positionId"), str) or not args["positionId"].strip():
         raise MoonXError("stop refusé : positionId manquant")
+    if any(key in args for key in ("takeProfitGainPercent", "takeProfit", "stopLossLossPercent")):
+        raise MoonXError("stop refusé : pas de take-profit en pourcentage")
+    has_tp = "takeProfitPrice" in args
     stop = as_number(args.get("stopLossPrice"))
+    if not has_tp:
+        if stop is None or stop <= 0:
+            raise MoonXError("stop refusé : stopLossPrice manquant ou invalide. Ordre non envoyé.")
+        return
     if stop is None or stop <= 0:
-        raise MoonXError("stop refusé : stopLossPrice manquant ou invalide. Ordre non envoyé.")
-    if any(
-        key in args
-        for key in ("takeProfitPrice", "takeProfitGainPercent", "takeProfit", "stopLossLossPercent")
-    ):
-        raise MoonXError("stop refusé : seul un prix absolu de stop est envoyé, jamais un pourcentage ni un take-profit")
+        raise MoonXError(
+            "take-profit refusé : le stop actuel doit être renvoyé tel quel pour ne pas l'effacer"
+        )
+    tp = as_number(args.get("takeProfitPrice"))
+    if tp is None or tp <= 0:
+        raise MoonXError("take-profit refusé : prix invalide")
+    fraction = as_number(args.get("takeProfitCloseFraction"))
+    if fraction != 50:
+        raise MoonXError("take-profit refusé : seule la clôture partielle de 50 % est autorisée")
 
 
 def _guard_close(args: dict) -> None:

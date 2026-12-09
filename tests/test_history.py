@@ -34,8 +34,12 @@ def test_trade_ouvert_puis_ferme_et_ordre(tmp_path):
     history.upsert_open_trade({"position_id": "abc", "crypto": "ETH"})
     history.complete_trade("abc", "2026-12-09T04:00:00Z", 1400, "Stop", 0.4, fees=None)
     history.record_order("2026-12-08T21:20:52Z", "ETH", "ouverture", 1432.82, "OK")
+    history.record_partial_exit(
+        "abc", "ETH", "short", "2026-12-08T21:20:52Z", 1400, "2026-12-09T01:00:00Z", 0.3, None, 2.5
+    )
     trades = (tmp_path / "trades.csv").read_text(encoding="utf-8")
-    assert trades.count("abc") == 1
+    assert sum(1 for line in trades.splitlines() if line.startswith("abc,")) == 1
+    assert "TP partiel" in trades
     assert "Stop" in trades
     assert "6.65" in trades or "6.6" in trades
     orders = (tmp_path / "orders.csv").read_text(encoding="utf-8")

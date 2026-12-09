@@ -168,6 +168,43 @@ class History:
             _write_rows(self.trades_path, TRADE_COLUMNS, rows)
             return
 
+    def record_partial_exit(
+        self,
+        position_id: str,
+        coin: str,
+        side: str,
+        opened_at: str,
+        exit_price: float | None,
+        closed_at: str,
+        realized_pnl: float | None,
+        fees: float | None = None,
+        notional: float | None = None,
+    ) -> None:
+        """Ligne séparée pour la moitié sortie, sans fermer le trade restant."""
+        partial_id = f"{position_id}#partiel"
+        rows = _read_rows(self.trades_path)
+        if any(row.get("position_id") == partial_id for row in rows):
+            return
+        rows.append(
+            {
+                key: _clean(value)
+                for key, value in {
+                    "position_id": partial_id,
+                    "crypto": coin,
+                    "sens": side,
+                    "ouverture_utc": opened_at,
+                    "fermeture_utc": closed_at,
+                    "prix_sortie": _num(exit_price),
+                    "raison": "TP partiel",
+                    "pnl_realise": _num(realized_pnl),
+                    "frais": _num(fees),
+                    "notionnel": _num(notional),
+                    "duree_heures": _duration_hours(opened_at, closed_at),
+                }.items()
+            }
+        )
+        _write_rows(self.trades_path, TRADE_COLUMNS, rows)
+
     def backfill_open_shorts(self, positions: dict) -> None:
         """Complète trades, ordres et la première ligne d'equity si elles manquent."""
         if not _read_rows(self.equity_path):
