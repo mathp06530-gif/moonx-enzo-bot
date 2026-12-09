@@ -2,7 +2,7 @@
   "version": 1,
   "mode": "BOOSTER",
   "shapes_logged": true,
-  "last_processed_4h_candle_ts": 1796745600000,
+  "last_processed_4h_candle_ts": 1796760000000,
   "positions": {
     "BTC": {
       "coin": "BTC",
