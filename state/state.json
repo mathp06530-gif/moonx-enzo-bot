@@ -10,12 +10,14 @@
       "side": "short",
       "entry": 47495.399020000004,
       "D": 0.1430311058665116,
-      "sl": 54288.72,
+      "sl": 54292.83,
       "leverage": 4,
       "margin": 1.25,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:51Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 54288.72,
+      "best_close": 47495.399020000004
     },
     "ETH": {
       "coin": "ETH",
@@ -23,12 +25,14 @@
       "side": "short",
       "entry": 1432.8233779999998,
       "D": 0.13575041378190011,
-      "sl": 1627.33,
+      "sl": 1627.66,
       "leverage": 4,
       "margin": 1.25,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:52Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 1627.33,
+      "best_close": 1432.8233779999998
     },
     "BNB": {
       "coin": "BNB",
@@ -36,12 +40,14 @@
       "side": "short",
       "entry": 447.470488,
       "D": 0.12180985284080759,
-      "sl": 501.9768,
+      "sl": 502.0772,
       "leverage": 5,
       "margin": 1.0,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:53Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 501.9768,
+      "best_close": 447.470488
     },
     "SOL": {
       "coin": "SOL",
@@ -49,12 +55,14 @@
       "side": "short",
       "entry": 59.978002000000004,
       "D": 0.14040650970826266,
-      "sl": 68.3993,
+      "sl": 68.4244,
       "leverage": 4,
       "margin": 1.25,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:55Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 68.3993,
+      "best_close": 59.978002000000004
     },
     "XRP": {
       "coin": "XRP",
@@ -62,12 +70,14 @@
       "side": "short",
       "entry": 0.79004196,
       "D": 0.12424750753399032,
-      "sl": 0.888203,
+      "sl": 0.88838,
       "leverage": 5,
       "margin": 1.0,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:56Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 0.888203,
+      "best_close": 0.79004196
     },
     "ADA": {
       "coin": "ADA",
@@ -75,12 +85,14 @@
       "side": "short",
       "entry": 0.12907417999999998,
       "D": 0.12518153163516,
-      "sl": 0.145232,
+      "sl": 0.145261,
       "leverage": 5,
       "margin": 1.0,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:57Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 0.145232,
+      "best_close": 0.12907417999999998
     },
     "DOGE": {
       "coin": "DOGE",
@@ -88,12 +100,14 @@
       "side": "short",
       "entry": 0.048920214000000004,
       "D": 0.13544032736039377,
-      "sl": 0.055546,
+      "sl": 0.055568,
       "leverage": 4,
       "margin": 1.25,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:20:58Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 0.055546,
+      "best_close": 0.048920214000000004
     },
     "AVAX": {
       "coin": "AVAX",
@@ -101,12 +115,14 @@
       "side": "short",
       "entry": 5.7078581999999995,
       "D": 0.12674249352030087,
-      "sl": 6.4313,
+      "sl": 6.4337,
       "leverage": 5,
       "margin": 1.0,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:21:00Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 6.4313,
+      "best_close": 5.7078581999999995
     },
     "LINK": {
       "coin": "LINK",
@@ -114,12 +130,14 @@
       "side": "short",
       "entry": 7.3355326,
       "D": 0.13153246420202375,
-      "sl": 8.3004,
+      "sl": 8.3032,
       "leverage": 4,
       "margin": 1.25,
       "notional": 5.0,
       "opened_at": "2026-12-08T21:21:02Z",
-      "sl_confirmed": true
+      "sl_confirmed": true,
+      "initial_sl": 8.3004,
+      "best_close": 7.3355326
     }
   },
   "stop_blocks": {},
