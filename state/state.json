@@ -166,18 +166,11 @@
     "LINK": "LINK",
     "INJ": "INJ"
   },
-  "alert_candle_ts": null,
+  "alert_candle_ts": 1796788800000,
   "alerted_error_keys": [
-    "9b3fcc831bef6388",
-    "4981cee4f38209c7",
-    "0964f93571f1db8e",
-    "2778283a139d4975",
-    "eb9422cae662d39c",
-    "86b809c3b0d704f2",
-    "712acc1b95dfbe05",
-    "7e8dcf2acfcc6ec7",
-    "f9fbe65aa3c94b16",
-    "d2a095e52fff34bb",
-    "1cd312559924aa6f"
+    "c1efef2a1ab16853",
+    "dcf8d90d1d4af421",
+    "64a75749e12726a6",
+    "21466e8becaa5459"
   ]
 }
