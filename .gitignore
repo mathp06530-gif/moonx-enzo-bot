@@ -1,7 +1,20 @@
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .venv/
 venv/
 .env
-.mypy_cache/
+dist/
+build/
+.coverage
+htmlcov/
+
+# Local market-data cache and paper-trading runtime artifacts
+data/cache/
+state/*
+!state/.gitkeep
+reports/
+*.parquet

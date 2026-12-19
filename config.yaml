@@ -1,0 +1,43 @@
+# Super-Fusion PAPER TRADING configuration.
+# This process never places live orders. PAPER_ONLY is hard-coded in source.
+
+mode: PAPER_TRADING
+paper_only: true
+
+profile: SF_60V4_40Casc
+capital_eur: 246.0
+fee_stress: 1
+adv_cap_frac: 0.05
+bar_cap_frac: 0.25
+use_capacity_caps: true
+
+all_weather:
+  # Risk-free cash proxy used when no external All-Weather ETF feed is attached.
+  # Daily return applied to idle sleeve cash at UTC day close.
+  daily_return: 0.0
+  pa_map_csv: null
+
+data:
+  cache_dir: data/cache
+  fixture_mode: false
+  lookback_days: 220
+  request_timeout_s: 20
+  max_retries: 5
+
+v4:
+  prediction_parquet: null
+  model_path: models/v4_lgbm_14d.txt
+  train_if_missing: true
+  top_k: 2
+  max_slots: 4
+  max_bars: 84
+
+state:
+  dir: state
+  paper_state: state/paper_state.json
+  trades_jsonl: state/trades.jsonl
+  trades_csv: state/trades.csv
+  equity_csv: state/equity.csv
+
+report:
+  html_path: reports/paper_dashboard.html
