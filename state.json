@@ -1,0 +1,167 @@
+{
+  "mode": "PAPER TRADING",
+  "paper_only": true,
+  "created_utc": "2026-12-19T20:59:37Z",
+  "updated_at_utc": "2026-12-19T21:09:23Z",
+  "last_bar_utc": "2026-12-19T20:00:00Z",
+  "last_bar_ms": 1797696000000,
+  "profiles": {
+    "SF5_Asym_V4_5x_Casc_45x_VRP_45x": {
+      "mode": "PAPER TRADING",
+      "paper_only": true,
+      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
+      "initial_capital": 246.0,
+      "last_bar_ms": 1797696000000,
+      "vault_eq": 0.0,
+      "total_hwm": 246.0,
+      "pending_sweep": 0.0,
+      "sleeves": {
+        "V4": {
+          "free_cash": 110.7,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "n_low_adv_skipped": 0,
+          "total_impact_cost": 0.0
+        },
+        "Casc": {
+          "free_cash": 73.8,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        },
+        "VRP": {
+          "free_cash": 61.5,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        }
+      },
+      "equity_history": [
+        {
+          "ts": "2026-12-19T20:00:00+00:00",
+          "t_ms": 1797696000000,
+          "equity": 246.0,
+          "sleeves": {
+            "V4": 110.7,
+            "Casc": 73.8,
+            "VRP": 61.5
+          },
+          "mode": "PAPER TRADING"
+        }
+      ],
+      "closed_trades": [],
+      "open_positions": [],
+      "fee_rt": 0.0014
+    },
+    "SF5_45V4_25Casc_15BC_15VRP_L150": {
+      "mode": "PAPER TRADING",
+      "paper_only": true,
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "initial_capital": 246.0,
+      "last_bar_ms": 1797696000000,
+      "vault_eq": 0.0,
+      "total_hwm": 246.0,
+      "pending_sweep": 0.0,
+      "sleeves": {
+        "V4": {
+          "free_cash": 110.7,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "n_low_adv_skipped": 0,
+          "total_impact_cost": 0.0
+        },
+        "Casc": {
+          "free_cash": 61.5,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        },
+        "BC": {
+          "free_cash": 36.9,
+          "open_legs": {},
+          "day_counter": 0,
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        },
+        "VRP": {
+          "free_cash": 36.9,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        }
+      },
+      "equity_history": [
+        {
+          "ts": "2026-12-19T20:00:00+00:00",
+          "t_ms": 1797696000000,
+          "equity": 246.0,
+          "sleeves": {
+            "V4": 110.7,
+            "Casc": 61.5,
+            "BC": 36.9,
+            "VRP": 36.9
+          },
+          "mode": "PAPER TRADING"
+        }
+      ],
+      "closed_trades": [],
+      "open_positions": [],
+      "fee_rt": 0.0014
+    },
+    "SF5_45H75_25Casc_15BC_15VRP": {
+      "mode": "PAPER TRADING",
+      "paper_only": true,
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "initial_capital": 246.0,
+      "last_bar_ms": 1797696000000,
+      "vault_eq": 0.0,
+      "total_hwm": 246.0,
+      "pending_sweep": 0.0,
+      "sleeves": {
+        "H75": {
+          "free_cash": 110.7,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "n_low_adv_skipped": 0,
+          "total_impact_cost": 0.0
+        },
+        "Casc": {
+          "free_cash": 61.5,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        },
+        "BC": {
+          "free_cash": 36.9,
+          "open_legs": {},
+          "day_counter": 0,
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        },
+        "VRP": {
+          "free_cash": 36.9,
+          "open_trades": [],
+          "n_adv_capped": 0,
+          "total_impact_cost": 0.0
+        }
+      },
+      "equity_history": [
+        {
+          "ts": "2026-12-19T20:00:00+00:00",
+          "t_ms": 1797696000000,
+          "equity": 246.0,
+          "sleeves": {
+            "H75": 110.7,
+            "Casc": 61.5,
+            "BC": 36.9,
+            "VRP": 36.9
+          },
+          "mode": "PAPER TRADING"
+        }
+      ],
+      "closed_trades": [],
+      "open_positions": [],
+      "fee_rt": 0.0014
+    }
+  }
+}
