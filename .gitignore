@@ -17,4 +17,5 @@ data/cache/
 state/*
 !state/.gitkeep
 reports/
+paper_live/
 *.parquet

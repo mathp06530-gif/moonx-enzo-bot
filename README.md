@@ -49,6 +49,16 @@ Run a few minutes after each 4H close (00:05, 04:05, 08:05, 12:05, 16:05, 20:05 
 
 `superfusion step` is idempotent: a bar already stored in `state/paper_state.json` is not processed twice.
 
+### GitHub Actions 4H live paper runner
+
+`.github/workflows/paper-live-4h.yml` runs at minute 5 of every 4H UTC close and on `workflow_dispatch`. It needs no secrets, fetches public market data with geo-resilient fallbacks (Binance FAPI, Gate.io, OKX, KuCoin, Deribit DVOL), steps the three SF5 profiles from `246.00 €`, and publishes `state.json` plus `paper_live_state.json` to the `paper-live-state` branch only.
+
+```bash
+python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache
+```
+
+Scheduled workflows start after this workflow is on the default branch.
+
 ### Engines
 
 - **Sniper V4 14D**: causal features, LightGBM 14D predictor (parquet, saved model, or causal training), Top-2 selection, optional BTC hedge 0/50/75%, 4H stops and isolated-margin liquidation checks.

@@ -10,8 +10,8 @@ import pandas as pd
 
 from superfusion.constants import DAY_MS, FOUR_H_MS, MIN_ADV_USD
 from superfusion.data.cache import ParquetCache
-from superfusion.data.client import PublicMarketDataClient
 from superfusion.data.fixtures import write_fixtures
+from superfusion.data.venues import refresh_universe_resilient
 from superfusion.universe import UNIVERSE_40, symbol_index
 
 
@@ -178,9 +178,10 @@ def load_market_data(
         return build_market_from_frames(frames, symbols=used)
     cache = ParquetCache(cache_dir)
     if refresh:
-        client = PublicMarketDataClient(cache, timeout_s=timeout_s, max_retries=max_retries)
         try:
-            client.refresh_universe(symbols)
+            frames_live = refresh_universe_resilient(symbols)
+            for name in ("klines_4h", "premium_4h", "funding", "metrics_4h", "dvol"):
+                cache.save(name, frames_live[name])
         except Exception:
             # Fall back to cache if public APIs are unreachable.
             if cache.load("klines_4h") is None:
