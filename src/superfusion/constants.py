@@ -41,5 +41,13 @@ BASIS_TARGET_LEV = 3.0
 BASIS_DVOL_MAX = 75.0
 BASIS_RV_MAX = 0.85
 
+VRP_L_CAP = 3.0
+VRP_MAX_SLOTS = 4
+VRP_SLOT_ALLOC = 0.25
+VRP_HOLD_BARS = 42
+VRP_TOP_K = 2
+VRP_RV_BARS = 84
+VRP_BETA_BARS = 180
+
 BINANCE_FAPI = "https://fapi.binance.com"
 DERIBIT_API = "https://www.deribit.com/api/v2"

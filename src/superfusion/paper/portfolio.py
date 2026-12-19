@@ -8,23 +8,22 @@ import pandas as pd
 
 from superfusion.constants import (
     BASIS_REBAL_DAYS,
-    BASIS_TARGET_LEV,
     BASIS_TOP_K,
     CASCADE_DROP,
     CASCADE_HOLD_BARS,
-    CASCADE_L_CAP,
     CASCADE_OI_STRICT,
     DAY_MS,
     FOUR_H_MS,
     PAPER_TRADING_LABEL,
-    V4_L_CAP,
 )
 from superfusion.data.market import MarketData
 from superfusion.engines.basis_carry import build_basis_indicators
 from superfusion.engines.cascade import build_cascade_arrays
 from superfusion.engines.v4_sniper import build_v4_signals, prepare_v4_predictions
+from superfusion.engines.vrp_altbeta import build_vrp_arrays
 from superfusion.paper.sleeves import AllWeatherSleeve, BasisCarrySleeve, CascadeSleeve, V4Sleeve
-from superfusion.profiles import Profile, get_profile
+from superfusion.paper.vrp_sleeve import VRPSleeve
+from superfusion.profiles import Profile, get_profile, resolve_sleeve_l_cap
 from superfusion.safety import assert_paper_only
 
 
@@ -57,6 +56,7 @@ class PaperPortfolio:
         self.aw_default = float(aw_default)
         self.casc = build_cascade_arrays(mkt)
         self.bc_ind = build_basis_indicators(mkt)
+        self.vrp = build_vrp_arrays(mkt)
         if sig_by_ms is None:
             pred, features, regime = prepare_v4_predictions(
                 mkt,
@@ -81,35 +81,40 @@ class PaperPortfolio:
         return self.pa_map
 
     def _build_sleeves(self) -> None:
-        lev = self.profile.lev_mult
         for spec in self.profile.sleeves:
             cap_k = self.capital * spec.weight
+            l_cap = resolve_sleeve_l_cap(spec, self.profile.lev_mult)
             if spec.engine == "V4_PAAllW":
                 self.sleeves[spec.key] = V4Sleeve(
-                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, V4_L_CAP * lev, 0.0,
+                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, l_cap, 0.0,
                     self.fee_rt, self.use_real_liq, self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
                 )
             elif spec.engine == "V4_HedgeBTC50":
                 self.sleeves[spec.key] = V4Sleeve(
-                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, V4_L_CAP * lev, 0.50,
+                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, l_cap, 0.50,
                     self.fee_rt, self.use_real_liq, self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
                 )
             elif spec.engine == "V4_HedgeBTC75":
                 self.sleeves[spec.key] = V4Sleeve(
-                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, V4_L_CAP * lev, 0.75,
+                    spec.key, self.mkt, self.sig_by_ms, self._pa(), cap_k, l_cap, 0.75,
                     self.fee_rt, self.use_real_liq, self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
                 )
             elif spec.engine == "Cascade_PAAllW":
                 self.sleeves[spec.key] = CascadeSleeve(
                     spec.key, self.mkt, self.casc, self._pa(), cap_k, CASCADE_DROP, CASCADE_OI_STRICT,
-                    CASCADE_HOLD_BARS, CASCADE_L_CAP * lev, self.fee_rt, self.use_real_liq,
+                    CASCADE_HOLD_BARS, l_cap, self.fee_rt, self.use_real_liq,
                     self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
                 )
             elif spec.engine == "BasisCarry_7D":
                 self.sleeves[spec.key] = BasisCarrySleeve(
-                    spec.key, self.mkt, self.bc_ind, self._pa(), cap_k, BASIS_TARGET_LEV * lev,
+                    spec.key, self.mkt, self.bc_ind, self._pa(), cap_k, l_cap,
                     BASIS_REBAL_DAYS, BASIS_TOP_K, "dvol", self.fee_rt, self.use_real_liq,
                     self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
+                )
+            elif spec.engine == "VRP_AltBeta_Short_3x":
+                self.sleeves[spec.key] = VRPSleeve(
+                    spec.key, self.mkt, self.vrp, self._pa(), cap_k, l_cap, self.fee_rt,
+                    self.use_real_liq, self.adv_cap_frac, self.bar_cap_frac, aw_default=self.aw_default,
                 )
             elif spec.engine == "AllWeather":
                 self.sleeves[spec.key] = AllWeatherSleeve(spec.key, self._pa(), cap_k, self.aw_default)

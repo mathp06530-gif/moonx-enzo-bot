@@ -31,6 +31,22 @@ def resolve_cascade_sl_lev(l_cap: float, atr_pct: float) -> tuple[float, float]:
     return sl_pct, lev
 
 
+def resolve_vrp_sl_lev(l_cap: float, atr_pct: float, btc_atr_pct: float) -> tuple[float, float, float, float]:
+    """VRP_AltBeta isolated-margin stops and leverage for the alt short and BTC long."""
+    atr = float(atr_pct) if atr_pct == atr_pct and atr_pct > 0 else 0.04
+    btc_atr = float(btc_atr_pct) if btc_atr_pct == btc_atr_pct and btc_atr_pct > 0 else 0.03
+    if l_cap <= 3.0 + 1e-9:
+        sl_pct = float(min(0.25, max(0.12, 4.5 * atr)))
+        sl2 = float(min(0.20, max(0.10, 4.5 * btc_atr)))
+    else:
+        sl_max_safe = 0.80 / float(l_cap)
+        sl_pct = float(min(min(0.25, sl_max_safe), max(0.08, 4.5 * atr)))
+        sl2 = float(min(min(0.20, sl_max_safe), max(0.08, 4.5 * btc_atr)))
+    lev = min(float(l_cap), 0.80 / sl_pct)
+    lev2 = min(float(l_cap), 0.80 / sl2)
+    return sl_pct, sl2, lev, lev2
+
+
 def resolve_basis_sl_lev(target_lev: float, atr_pct: float) -> tuple[float, float]:
     atr = float(atr_pct) if atr_pct == atr_pct and atr_pct > 0 else 0.04
     sl_floor = 0.10 if target_lev <= 3.0 + 1e-9 else 0.08

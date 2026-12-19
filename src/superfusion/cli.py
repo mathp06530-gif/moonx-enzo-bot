@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from rich.console import Console
@@ -145,6 +147,29 @@ def cmd_report(cfg, html: bool) -> int:
     return 0
 
 
+def cmd_serve(cfg, port: int = 8080) -> int:
+    assert_paper_only()
+    _banner()
+    store = _store(cfg)
+    if not store.exists():
+        console.print("State missing; run init/step first.")
+        return 1
+    path = write_html_report(store.load(), cfg.html_path)
+    directory = str(path.parent.resolve())
+    handler = partial(SimpleHTTPRequestHandler, directory=directory)
+    host = "127.0.0.1"
+    httpd = ThreadingHTTPServer((host, int(port)), handler)
+    url = f"http://{host}:{int(port)}/{path.name}"
+    console.print(f"{PAPER_TRADING_LABEL} dashboard: {url}")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        console.print("Stopped PAPER TRADING dashboard server.")
+    finally:
+        httpd.server_close()
+    return 0
+
+
 def cmd_backtest_check(cfg) -> int:
     assert_paper_only()
     _banner()
@@ -181,6 +206,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="Print PAPER TRADING report")
     rep.add_argument("--html", action="store_true")
     sub.add_parser("backtest-check", help="Offline fixture verification")
+    serve = sub.add_parser("serve", help="Serve the PAPER TRADING HTML dashboard")
+    serve.add_argument("--port", type=int, default=8080)
     return p
 
 
@@ -207,4 +234,6 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_report(cfg, html=args.html)
     if args.cmd == "backtest-check":
         return cmd_backtest_check(cfg)
+    if args.cmd == "serve":
+        return cmd_serve(cfg, port=args.port)
     raise ValueError(args.cmd)
