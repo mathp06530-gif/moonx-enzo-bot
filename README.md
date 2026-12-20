@@ -51,7 +51,7 @@ Run a few minutes after each 4H close (00:05, 04:05, 08:05, 12:05, 16:05, 20:05 
 
 ### GitHub Actions 4H live paper runner
 
-`.github/workflows/paper-live-4h.yml` runs at minute 5 of every 4H UTC close and on `workflow_dispatch`. It needs no secrets, restores `data/cache` from the previous run, fetches only newly closed public bars with geo-resilient fallbacks (Binance FAPI, Gate.io, OKX, KuCoin, Deribit DVOL), steps the three SF5 profiles from `246.00 €`, and publishes `state.json` plus `paper_live_state.json` to the `paper-live-state` branch only. The first run after a cache miss still downloads full history.
+`.github/workflows/paper-live-4h.yml` runs at minute 5 of every 4H UTC close and on `workflow_dispatch`. It needs no secrets, restores `data/cache` from the previous run, fetches only newly closed public bars with geo-resilient fallbacks (Binance FAPI, Gate.io, OKX, KuCoin, Deribit DVOL), steps the three SF5 profiles from `246.00 €`, and publishes `state.json` plus `paper_live_state.json` to the `paper-live-state` branch only. The first run after a cache miss still downloads full history. After each closed 4H bar the runner writes a causal `top2_radar` block (live V4/H75 `conf` scores, 180-day `tau_top2`, and the Top 8 candidates) into `paper_live_state.json` and prints a Top 5 summary to the Actions log.
 
 ```bash
 python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache

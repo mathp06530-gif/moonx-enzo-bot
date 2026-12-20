@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 REQUIRED_TOP = (
@@ -12,6 +13,27 @@ REQUIRED_TOP = (
     "created_utc",
     "recent_4h_events",
     "profiles",
+    "top2_radar",
+)
+REQUIRED_RADAR = (
+    "bar_close_utc",
+    "engine",
+    "tau_top2",
+    "required_percentile",
+    "universe_scored",
+    "triggered_count",
+    "top_candidates",
+)
+REQUIRED_CANDIDATE = (
+    "rank",
+    "symbol",
+    "score",
+    "tau_top2",
+    "gap_to_tau",
+    "percentile_180d",
+    "triggered",
+    "side",
+    "price",
 )
 REQUIRED_PROFILE = (
     "label",
@@ -63,3 +85,53 @@ def validate_paper_live_state(payload: dict[str, Any]) -> None:
         point = block["equity_curve"][0]
         if "bar_close_utc" not in point or "equity_eur" not in point:
             raise ValueError(f"{key} equity_curve points need bar_close_utc and equity_eur")
+    _validate_top2_radar(payload.get("top2_radar"), payload.get("last_bar_utc"))
+
+
+def _finite_or_none(value: Any) -> bool:
+    if value is None:
+        return True
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _validate_top2_radar(radar: Any, last_bar_utc: Any) -> None:
+    if not isinstance(radar, dict):
+        raise ValueError("top2_radar must be an object")
+    missing = [k for k in REQUIRED_RADAR if k not in radar]
+    if missing:
+        raise ValueError(f"top2_radar missing keys: {missing}")
+    if radar.get("bar_close_utc") != last_bar_utc:
+        raise ValueError("top2_radar.bar_close_utc must match last_bar_utc")
+    if float(radar["required_percentile"]) != 98.0:
+        raise ValueError("top2_radar.required_percentile must be 98.0")
+    if not _finite_or_none(radar.get("tau_top2")):
+        raise ValueError("top2_radar.tau_top2 must be finite or null")
+    candidates = radar["top_candidates"]
+    if not isinstance(candidates, list):
+        raise ValueError("top2_radar.top_candidates must be a list")
+    prev_score = None
+    for idx, item in enumerate(candidates, start=1):
+        if not isinstance(item, dict):
+            raise ValueError("top2_radar candidates must be objects")
+        miss = [k for k in REQUIRED_CANDIDATE if k not in item]
+        if miss:
+            raise ValueError(f"top2_radar candidate missing keys: {miss}")
+        if int(item["rank"]) != idx:
+            raise ValueError("top2_radar ranks must be 1..N in score order")
+        if item.get("side") not in {"LONG", "SHORT"}:
+            raise ValueError("top2_radar candidate side must be LONG or SHORT")
+        for field in ("score", "tau_top2", "gap_to_tau", "percentile_180d", "price"):
+            if not _finite_or_none(item.get(field)):
+                raise ValueError(f"top2_radar candidate {field} must be finite or null")
+        score = item.get("score")
+        if score is not None and prev_score is not None and float(score) > float(prev_score) + 1e-12:
+            raise ValueError("top2_radar.top_candidates must be sorted by score descending")
+        if score is not None:
+            prev_score = score
+    if int(radar["triggered_count"]) < 0 or int(radar["universe_scored"]) < 0:
+        raise ValueError("top2_radar counts must be non-negative")
+    if int(radar["triggered_count"]) > int(radar["universe_scored"]):
+        raise ValueError("top2_radar.triggered_count cannot exceed universe_scored")
