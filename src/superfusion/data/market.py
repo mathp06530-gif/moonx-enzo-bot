@@ -179,9 +179,8 @@ def load_market_data(
     cache = ParquetCache(cache_dir)
     if refresh:
         try:
-            frames_live = refresh_universe_resilient(symbols)
-            for name in ("klines_4h", "premium_4h", "funding", "metrics_4h", "dvol"):
-                cache.save(name, frames_live[name])
+            # Incremental: reuse cached history and append only newly closed bars.
+            refresh_universe_resilient(symbols, cache=cache)
         except Exception:
             # Fall back to cache if public APIs are unreachable.
             if cache.load("klines_4h") is None:
