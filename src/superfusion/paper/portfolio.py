@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -43,6 +45,7 @@ class PaperPortfolio:
         prediction_parquet: str | None = None,
         model_path: str | None = None,
         train_if_missing: bool = True,
+        cache_dir: str | Path | None = None,
     ) -> None:
         assert_paper_only()
         self.mkt = mkt
@@ -63,6 +66,7 @@ class PaperPortfolio:
                 prediction_parquet=prediction_parquet,
                 model_path=model_path,
                 train_if_missing=train_if_missing,
+                cache_dir=cache_dir,
             )
             self.sig_by_ms = build_v4_signals(pred, regime, features, mkt)
         else:
@@ -75,6 +79,7 @@ class PaperPortfolio:
         self.last_bar_ms: int | None = None
         self.equity_history: list[dict[str, Any]] = []
         self.closed_trades: list[dict[str, Any]] = []
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else None
 
     def _pa(self) -> dict[str, float]:
         # Always pass a map so idle cash can accrue the cash-proxy default.
@@ -197,6 +202,7 @@ class PaperPortfolio:
                         eq_by_s[k] += rcv
         equity = active_total + self.vault_eq
         self.last_bar_ms = t_ms
+        self._stamp_open_times(t_ms)
         self.closed_trades.extend(new_trades)
         self.equity_history.append(
             {
@@ -222,7 +228,32 @@ class PaperPortfolio:
             stepped.append({"ti": ti, "t_ms": int(self.mkt.times[ti]), "equity": eq})
         return stepped
 
+    def _iso_from_ms(self, ms: int) -> str:
+        return datetime.fromtimestamp(int(ms) / 1000.0, tz=UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+    def _iter_open_trades(self):
+        for slv in self.sleeves.values():
+            trades = getattr(slv, "open_trades", None)
+            if trades:
+                for tr in trades:
+                    yield tr
+            legs = getattr(slv, "open_legs", None)
+            if legs:
+                for tr in legs.values():
+                    yield tr
+
+    def _stamp_open_times(self, t_ms: int) -> None:
+        for tr in self._iter_open_trades():
+            if tr.get("opened_utc"):
+                continue
+            held = int(tr.get("bars_held") or 0)
+            opened_ms = int(t_ms) - max(held - 1, 0) * FOUR_H_MS
+            tr["opened_ms"] = opened_ms
+            tr["opened_utc"] = self._iso_from_ms(opened_ms)
+
     def to_state(self) -> dict[str, Any]:
+        if self.last_bar_ms is not None:
+            self._stamp_open_times(int(self.last_bar_ms))
         return {
             "mode": PAPER_TRADING_LABEL,
             "paper_only": True,
@@ -252,6 +283,8 @@ class PaperPortfolio:
             if k in (state.get("sleeves") or {}):
                 slv.load_state(state["sleeves"][k])
                 slv.closed_trades = []
+        if self.last_bar_ms is not None:
+            self._stamp_open_times(int(self.last_bar_ms))
 
 
 def build_portfolio_from_config(mkt: MarketData, cfg, sig_by_ms: dict | None = None) -> PaperPortfolio:
@@ -275,4 +308,5 @@ def build_portfolio_from_config(mkt: MarketData, cfg, sig_by_ms: dict | None = N
         prediction_parquet=cfg.prediction_parquet,
         model_path=str(cfg.model_path),
         train_if_missing=cfg.train_if_missing,
+        cache_dir=cfg.cache_dir,
     )

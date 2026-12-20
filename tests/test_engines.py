@@ -1,6 +1,6 @@
 from superfusion.engines.basis_carry import basis_target_weights, build_basis_indicators, dvol_gate_ok
 from superfusion.engines.cascade import build_cascade_arrays, cascade_candidates
-from superfusion.engines.features import build_feature_frame, build_regime_frame
+from superfusion.engines.features import FEAT_14D_A, build_feature_frame, build_regime_frame
 from superfusion.engines.v4_sniper import V4Predictor, add_causal_top2_thresholds, build_v4_signals
 
 
@@ -36,7 +36,9 @@ def test_dvol_gate_and_basis_weights(market):
 def test_v4_top2_and_signal_builder(market):
     features = build_feature_frame(market)
     regime = build_regime_frame(market)
-    pred = V4Predictor().predict_frame(features)
+    predictor = V4Predictor()
+    predictor.train_causal(features)
+    pred = predictor.predict_frame(features)
     ranked = add_causal_top2_thresholds(pred)
     assert ranked["pass_top2"].any()
     market.adv30[:, :] = 20_000_000.0
@@ -47,3 +49,29 @@ def test_v4_top2_and_signal_builder(market):
         assert len(rows) <= 2
         for row in rows:
             assert row[2] in (-1, 1)
+
+
+def test_v4_forty_feature_ensemble_and_causal_tau(market):
+    assert len(FEAT_14D_A) == 40
+    features = build_feature_frame(market)
+    for col in FEAT_14D_A:
+        assert col in features.columns
+    # Taker features stay usable even when some rows are NaN.
+    assert features["pct_mom_acc_3_7"].notna().any()
+    predictor = V4Predictor()
+    predictor.train_causal(features)
+    assert predictor.is_trained
+    pred = predictor.predict_frame(features)
+    assert pred["p_score"].between(0.0, 1.0).all()
+    assert ((pred["conf"] - (pred["p_score"] - 0.5).abs()).abs() < 1e-12).all()
+    ranked = add_causal_top2_thresholds(pred)
+    warmed = ranked[ranked["tau_top2"] < float("inf")]
+    assert not warmed.empty
+    # Causal tau is the 98th percentile of prior confs, so some later bars clear it.
+    assert (warmed["conf"] >= warmed["tau_top2"]).any()
+    assert warmed["pass_top2"].any()
+    # Current-bar confs must not enter the threshold used for that same bar.
+    sample_ts = int(warmed["entry_open_ms"].iloc[len(warmed) // 2])
+    prior = ranked.loc[ranked["entry_open_ms"] < sample_ts, "conf"].to_numpy()
+    tau = float(ranked.loc[ranked["entry_open_ms"] == sample_ts, "tau_top2"].iloc[0])
+    assert tau <= float(prior.max()) + 1e-12
