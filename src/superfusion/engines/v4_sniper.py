@@ -1,7 +1,8 @@
-"""Sniper V4 14D predictor, Top-2 selection, and M2 regime filters."""
+"""Sniper V4 14D 40-feature 3-model ensemble, Top-2 selection, and M2 regime filters."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -9,14 +10,42 @@ import pandas as pd
 
 from superfusion.constants import DAY_MS, FOUR_H_MS, MIN_ADV_USD
 from superfusion.data.market import MarketData
-from superfusion.engines.features import FEATURE_COLS, build_feature_frame, build_regime_frame
+from superfusion.engines.features import FEAT_14D_A, PURGE_BARS, build_feature_frame, build_regime_frame
+
+RETRAIN_EVERY_MS = 7 * DAY_MS
+MIN_TRAIN_ROWS = 200
+ENSEMBLE_CACHE_PREFIX = "v4_ensemble_"
+
+
+def _finite_feature_matrix(frame: pd.DataFrame) -> np.ndarray:
+    x = frame.reindex(columns=FEAT_14D_A).to_numpy(dtype=np.float64)
+    return x
+
+
+def _cutoff_date(cutoff_ms: int) -> str:
+    return datetime.fromtimestamp(int(cutoff_ms) / 1000.0, tz=UTC).strftime("%Y-%m-%d")
+
+
+def training_cutoff_ms(features: pd.DataFrame) -> int:
+    last_open = int(features["open_time"].max())
+    return last_open - PURGE_BARS * FOUR_H_MS
 
 
 class V4Predictor:
-    """LightGBM 14D predictor. Loads a parquet/model or trains causally."""
+    """Causal 40-feature 3-model ensemble: LogisticRegression + Ridge + LightGBM."""
 
     def __init__(self) -> None:
-        self.model = None
+        self.imputer = None
+        self.scaler = None
+        self.lr = None
+        self.ridge = None
+        self.lgb = None
+        self.cutoff_ms: int | None = None
+        self.model = None  # backward-compatible alias; ensemble uses the three heads
+
+    @property
+    def is_trained(self) -> bool:
+        return self.imputer is not None and self.lr is not None and self.ridge is not None and self.lgb is not None
 
     def load_predictions(self, path: str | Path) -> pd.DataFrame:
         path = Path(path)
@@ -27,50 +56,124 @@ class V4Predictor:
         return self._normalize_pred(df)
 
     def load_model(self, path: str | Path) -> None:
-        import lightgbm as lgb
+        import joblib
 
-        self.model = lgb.Booster(model_file=str(path))
+        bundle = joblib.load(path)
+        self._apply_bundle(bundle)
+
+    def save_model(self, path: str | Path) -> None:
+        import joblib
+
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self._bundle(), path)
+
+    def _bundle(self) -> dict:
+        return {
+            "feature_cols": list(FEAT_14D_A),
+            "cutoff_ms": self.cutoff_ms,
+            "imputer": self.imputer,
+            "scaler": self.scaler,
+            "lr": self.lr,
+            "ridge": self.ridge,
+            "lgb": self.lgb,
+        }
+
+    def _apply_bundle(self, bundle: dict) -> None:
+        cols = list(bundle.get("feature_cols") or [])
+        if cols and cols != list(FEAT_14D_A):
+            raise ValueError("Cached V4 ensemble feature columns do not match FEAT_14D_A")
+        self.imputer = bundle["imputer"]
+        self.scaler = bundle["scaler"]
+        self.lr = bundle["lr"]
+        self.ridge = bundle["ridge"]
+        self.lgb = bundle["lgb"]
+        self.cutoff_ms = bundle.get("cutoff_ms")
+        self.model = self.lgb
+
+    def _prepare_train(self, features: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+        cutoff = training_cutoff_ms(features)
+        train = features[features["open_time"] <= cutoff].copy()
+        fwd = train["fwd_ret_14D"] if "fwd_ret_14D" in train.columns else train["fwd_14d"]
+        valid = fwd.notna() & (fwd != 0.0)
+        train = train.loc[valid].copy()
+        train["y"] = (fwd.loc[valid] > 0.0).astype(int)
+        return train, cutoff
 
     def train_causal(self, features: pd.DataFrame, model_path: str | Path | None = None) -> None:
-        import lightgbm as lgb
+        from lightgbm import LGBMClassifier
+        from sklearn.impute import SimpleImputer
+        from sklearn.linear_model import LogisticRegression, Ridge
+        from sklearn.preprocessing import StandardScaler
 
-        train = features.dropna(subset=FEATURE_COLS + ["fwd_14d"]).copy()
-        if len(train) < 200:
+        train, cutoff = self._prepare_train(features)
+        if len(train) < MIN_TRAIN_ROWS:
+            self.imputer = self.scaler = self.lr = self.ridge = self.lgb = None
             self.model = None
             return
-        # Causal: drop the last 14 days so labels are fully realized.
-        cutoff = int(train["open_time"].max()) - 14 * DAY_MS
-        train = train[train["open_time"] <= cutoff]
-        if len(train) < 200:
+        y = train["y"].to_numpy(dtype=np.int32)
+        if len(np.unique(y)) < 2:
+            self.imputer = self.scaler = self.lr = self.ridge = self.lgb = None
             self.model = None
             return
-        dtrain = lgb.Dataset(train[FEATURE_COLS], label=train["fwd_14d"])
-        params = {
-            "objective": "regression",
-            "learning_rate": 0.05,
-            "num_leaves": 31,
-            "feature_fraction": 0.8,
-            "bagging_fraction": 0.8,
-            "bagging_freq": 1,
-            "verbosity": -1,
-            "seed": 42,
-        }
-        self.model = lgb.train(params, dtrain, num_boost_round=120)
+        x_raw = _finite_feature_matrix(train)
+        imputer = SimpleImputer(strategy="median", keep_empty_features=True)
+        x_imp = imputer.fit_transform(x_raw)
+        x_imp = np.where(np.isfinite(x_imp), x_imp, 0.0)
+        scaler = StandardScaler()
+        x_scaled = np.clip(scaler.fit_transform(x_imp), -5.0, 5.0)
+        lr = LogisticRegression(C=0.05, max_iter=500, random_state=42)
+        lr.fit(x_scaled, y)
+        ridge = Ridge(alpha=100.0, random_state=42)
+        ridge.fit(x_scaled, y.astype(np.float64))
+        lgb = LGBMClassifier(
+            n_estimators=250,
+            learning_rate=0.03,
+            num_leaves=15,
+            min_child_samples=100,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.7,
+            reg_alpha=1.0,
+            reg_lambda=5.0,
+            random_state=42,
+            n_jobs=2,
+            verbose=-1,
+        )
+        lgb.fit(x_imp, y)
+        self.imputer = imputer
+        self.scaler = scaler
+        self.lr = lr
+        self.ridge = ridge
+        self.lgb = lgb
+        self.cutoff_ms = cutoff
+        self.model = lgb
         if model_path:
-            Path(model_path).parent.mkdir(parents=True, exist_ok=True)
-            self.model.save_model(str(model_path))
+            self.save_model(model_path)
+
+    def _score_proba(self, features: pd.DataFrame) -> np.ndarray:
+        x_raw = _finite_feature_matrix(features)
+        x_imp = self.imputer.transform(x_raw)
+        x_imp = np.where(np.isfinite(x_imp), x_imp, 0.0)
+        x_scaled = np.clip(self.scaler.transform(x_imp), -5.0, 5.0)
+        p_lr = self.lr.predict_proba(x_scaled)[:, 1]
+        p_ridge = np.clip(self.ridge.predict(x_scaled), 0.01, 0.99)
+        p_lgb = self.lgb.predict_proba(x_imp)[:, 1]
+        return (p_lr + p_ridge + p_lgb) / 3.0
 
     def predict_frame(self, features: pd.DataFrame) -> pd.DataFrame:
         feat = features.copy()
-        if self.model is None:
-            # Causal fallback: negative 7D residual vs BTC as a short-biased score.
-            score = -feat["rel_btc_7d"].fillna(0.0) - 0.5 * feat["ret_3d"].fillna(0.0)
-            feat["pred_14d"] = score
+        if not self.is_trained:
+            # Causal fallback: fade 7D residual vs BTC, mapped into a probability-like score.
+            rel = feat["pct_ret_7d"].fillna(0.0) - feat["btc_pct_ret_7d"].fillna(0.0)
+            score = -rel - 0.5 * feat["pct_ret_3d"].fillna(0.0)
+            p_score = 1.0 / (1.0 + np.exp(-np.clip(score.to_numpy(dtype=np.float64) * 8.0, -20.0, 20.0)))
+            feat["p_score"] = p_score
         else:
-            x = feat[FEATURE_COLS].fillna(0.0)
-            feat["pred_14d"] = self.model.predict(x)
-        feat["dir"] = np.where(feat["pred_14d"] >= 0.0, 1, -1)
-        feat["conf"] = feat["pred_14d"].abs()
+            feat["p_score"] = self._score_proba(feat)
+        feat["pred_14d"] = feat["p_score"] - 0.5
+        feat["dir"] = np.where(feat["p_score"] >= 0.5, 1, -1)
+        feat["conf"] = (feat["p_score"] - 0.5).abs()
         return self._normalize_pred(feat)
 
     @staticmethod
@@ -82,13 +185,87 @@ class V4Predictor:
                 out["entry_open_ms"] = out["open_time"].astype(np.int64) + FOUR_H_MS
             else:
                 raise ValueError("prediction frame needs entry_open_ms or open_time")
+        if "p_score" not in out.columns and "pred_14d" in out.columns:
+            out["p_score"] = np.clip(out["pred_14d"] + 0.5, 0.0, 1.0)
         if "pred_14d" not in out.columns and "conf" in out.columns and "dir" in out.columns:
             out["pred_14d"] = out["conf"] * out["dir"]
         if "dir" not in out.columns:
-            out["dir"] = np.where(out["pred_14d"] >= 0.0, 1, -1)
+            if "p_score" in out.columns:
+                out["dir"] = np.where(out["p_score"] >= 0.5, 1, -1)
+            else:
+                out["dir"] = np.where(out["pred_14d"] >= 0.0, 1, -1)
         if "conf" not in out.columns:
-            out["conf"] = out["pred_14d"].abs()
+            if "p_score" in out.columns:
+                out["conf"] = (out["p_score"] - 0.5).abs()
+            else:
+                out["conf"] = out["pred_14d"].abs()
         return out
+
+
+def cache_path_for_cutoff(cache_dir: str | Path, cutoff_ms: int) -> Path:
+    return Path(cache_dir) / f"{ENSEMBLE_CACHE_PREFIX}{_cutoff_date(cutoff_ms)}.joblib"
+
+
+def find_reusable_cache(cache_dir: str | Path, cutoff_ms: int) -> Path | None:
+    root = Path(cache_dir)
+    if not root.exists():
+        return None
+    exact = cache_path_for_cutoff(root, cutoff_ms)
+    if exact.exists():
+        return exact
+    best: tuple[int, Path] | None = None
+    for path in root.glob(f"{ENSEMBLE_CACHE_PREFIX}*.joblib"):
+        try:
+            import joblib
+
+            bundle = joblib.load(path)
+        except Exception:
+            continue
+        cached_cut = bundle.get("cutoff_ms")
+        if cached_cut is None:
+            continue
+        cached_cut = int(cached_cut)
+        # Retrain weekly: reuse a bundle whose cutoff is within 7 days and not in the future.
+        if 0 <= (cutoff_ms - cached_cut) < RETRAIN_EVERY_MS:
+            if best is None or cached_cut > best[0]:
+                best = (cached_cut, path)
+    return None if best is None else best[1]
+
+
+def load_or_train_ensemble(
+    features: pd.DataFrame,
+    cache_dir: str | Path | None = None,
+    model_path: str | Path | None = None,
+    train_if_missing: bool = True,
+) -> V4Predictor:
+    predictor = V4Predictor()
+    cutoff = training_cutoff_ms(features)
+    candidates: list[Path] = []
+    if model_path:
+        model_file = Path(model_path)
+        if model_file.exists() and model_file.suffix in {".joblib", ".pkl"}:
+            candidates.append(model_file)
+    if cache_dir is not None:
+        reusable = find_reusable_cache(cache_dir, cutoff)
+        if reusable is not None:
+            candidates.append(reusable)
+    for path in candidates:
+        try:
+            predictor.load_model(path)
+            if predictor.is_trained:
+                return predictor
+        except Exception:
+            predictor = V4Predictor()
+            continue
+    if train_if_missing:
+        save_to = None
+        if cache_dir is not None:
+            Path(cache_dir).mkdir(parents=True, exist_ok=True)
+            save_to = cache_path_for_cutoff(cache_dir, cutoff)
+        elif model_path:
+            save_to = Path(model_path)
+        predictor.train_causal(features, model_path=save_to)
+    return predictor
 
 
 def add_causal_top2_thresholds(pred_df: pd.DataFrame) -> pd.DataFrame:
@@ -201,6 +378,7 @@ def prepare_v4_predictions(
     prediction_parquet: str | None = None,
     model_path: str | Path | None = None,
     train_if_missing: bool = True,
+    cache_dir: str | Path | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     features = build_feature_frame(mkt)
     regime = build_regime_frame(mkt)
@@ -208,10 +386,11 @@ def prepare_v4_predictions(
     if prediction_parquet:
         pred = predictor.load_predictions(prediction_parquet)
     else:
-        model_file = Path(model_path) if model_path else None
-        if model_file and model_file.exists():
-            predictor.load_model(model_file)
-        elif train_if_missing:
-            predictor.train_causal(features, model_path=model_file)
+        predictor = load_or_train_ensemble(
+            features,
+            cache_dir=cache_dir,
+            model_path=model_path,
+            train_if_missing=train_if_missing,
+        )
         pred = predictor.predict_frame(features)
     return pred, features, regime

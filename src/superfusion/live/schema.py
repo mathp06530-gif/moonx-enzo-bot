@@ -21,6 +21,7 @@ REQUIRED_PROFILE = (
     "current_drawdown_pct",
     "max_drawdown_pct",
     "total_trades",
+    "open_positions_count",
     "liquidations",
     "equity_curve",
     "open_positions",
@@ -55,6 +56,8 @@ def validate_paper_live_state(payload: dict[str, Any]) -> None:
             raise ValueError(f"{key} missing keys: {miss}")
         if float(block["initial_capital_eur"]) != 246.0:
             raise ValueError(f"{key} initial_capital_eur must be 246.0")
+        if int(block["open_positions_count"]) != len(block.get("open_positions") or []):
+            raise ValueError(f"{key} open_positions_count must match open_positions")
         if not isinstance(block["equity_curve"], list) or not block["equity_curve"]:
             raise ValueError(f"{key} equity_curve must be a non-empty list")
         point = block["equity_curve"][0]

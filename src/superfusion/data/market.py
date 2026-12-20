@@ -32,6 +32,7 @@ class MarketData:
     dvol_times: np.ndarray
     dvol_vals: np.ndarray
     sym_to_idx: dict[str, int]
+    taker_buy_qvol: np.ndarray | None = None
 
     @property
     def n_t(self) -> int:
@@ -115,6 +116,10 @@ def build_market_from_frames(
     low = _pivot(klines, times, symbols, "low")
     close = _pivot(klines, times, symbols, "close")
     qvol = _pivot(klines, times, symbols, "quote_volume")
+    if "taker_buy_quote_volume" in klines.columns:
+        taker_buy_qvol = _pivot(klines, times, symbols, "taker_buy_quote_volume")
+    else:
+        taker_buy_qvol = np.full_like(qvol, np.nan)
     premium = _pivot(frames.get("premium_4h", pd.DataFrame()), times, symbols, "close")
     oi = _pivot(frames.get("metrics_4h", pd.DataFrame()), times, symbols, "sum_open_interest")
     fund = _funding_on_4h(frames.get("funding", pd.DataFrame()), times, symbols)
@@ -143,6 +148,7 @@ def build_market_from_frames(
         dvol_times=dvol_times,
         dvol_vals=dvol_vals,
         sym_to_idx=symbol_index(symbols),
+        taker_buy_qvol=taker_buy_qvol,
     )
 
 

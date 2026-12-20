@@ -227,6 +227,7 @@ class ResilientPublicClient:
                     "volume": float(item[5]),
                     "close_time": int(item[6]),
                     "quote_volume": float(item[7]),
+                    "taker_buy_quote_volume": float(item[10]) if len(item) > 10 else float("nan"),
                 }
             )
         return pd.DataFrame(rows)

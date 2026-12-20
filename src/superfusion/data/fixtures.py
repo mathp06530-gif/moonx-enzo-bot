@@ -65,6 +65,7 @@ def build_fixture_frames(
                     "volume": qv / max(c, 1e-9),
                     "close_time": int(t + FOUR_H_MS - 1),
                     "quote_volume": qv,
+                    "taker_buy_quote_volume": qv * float(np.clip(0.5 + shock * 4.0, 0.05, 0.95)),
                 }
             )
             premium.append({"open_time": int(t), "symbol": sym, "close": float(rng.normal(0.0002, 0.0008))})

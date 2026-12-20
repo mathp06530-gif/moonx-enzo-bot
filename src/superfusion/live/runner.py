@@ -21,6 +21,7 @@ from superfusion.universe import UNIVERSE_40
 
 LIVE_PROFILES = LIVE_PROFILE_KEYS
 LIVE_CAPITAL = 246.0
+MAX_RECENT_EVENTS = 80
 
 
 def _utc_now() -> str:
@@ -32,11 +33,97 @@ def _iso_from_open_ms(open_ms: int) -> str:
     return datetime.fromtimestamp(close_ms / 1000.0, tz=UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def _iso_from_ms(ms: int) -> str:
+    return datetime.fromtimestamp(int(ms) / 1000.0, tz=UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
 def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
     tmp.replace(path)
+
+
+def _event_key(event: dict[str, Any]) -> tuple:
+    return (
+        event.get("profile"),
+        event.get("type"),
+        event.get("symbol"),
+        event.get("sleeve"),
+        event.get("reason"),
+        event.get("bar_close_utc"),
+    )
+
+
+def merge_recent_events(
+    prior_events: list[dict[str, Any]] | None,
+    new_events: list[dict[str, Any]] | None,
+    *,
+    processed_new_bar: bool,
+) -> list[dict[str, Any]]:
+    prior = list(prior_events or [])
+    if not processed_new_bar:
+        return prior[-MAX_RECENT_EVENTS:]
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+    for event in prior + list(new_events or []):
+        key = _event_key(event)
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(event)
+    return merged[-MAX_RECENT_EVENTS:]
+
+
+def _backfill_opened_utc(pos: dict[str, Any], last_bar_ms: int | None) -> str:
+    existing = pos.get("opened_utc")
+    if existing:
+        return str(existing)
+    if pos.get("opened_ms") is not None:
+        return _iso_from_ms(int(pos["opened_ms"]))
+    held = int(pos.get("bars_held") or 0)
+    if last_bar_ms is None:
+        return _utc_now()
+    opened_ms = int(last_bar_ms) - max(held - 1, 0) * FOUR_H_MS
+    return _iso_from_ms(opened_ms)
+
+
+def _unrealized_pnl_eur(pos: dict[str, Any]) -> float:
+    if pos.get("is_pair") or ("notional_1" in pos and "notional" not in pos):
+        n1 = float(pos.get("notional_1") or 0.0)
+        n2 = float(pos.get("notional_2") or 0.0)
+        d1 = int(pos.get("dir") or 0)
+        d2 = int(pos.get("btc_dir") or 0)
+        px1 = float(pos.get("last_px") or 0.0)
+        e1 = float(pos.get("entry_px") or 0.0)
+        px2 = float(pos.get("btc_last_px") or 0.0)
+        e2 = float(pos.get("btc_entry_px") or 0.0)
+        u1 = n1 * d1 * (px1 / e1 - 1.0) if e1 else 0.0
+        u2 = n2 * d2 * (px2 / e2 - 1.0) if e2 else 0.0
+        fees = float(pos.get("efee_1") or 0.0) + float(pos.get("efee_2") or 0.0)
+        funding = float(pos.get("fund_1") or 0.0) + float(pos.get("fund_2") or 0.0)
+        return round(u1 + u2 - fees + funding, 4)
+    notional = float(pos.get("notional") or 0.0)
+    direction = int(pos.get("dir") or 0)
+    last_px = float(pos.get("last_px") or 0.0)
+    entry_px = float(pos.get("entry_px") or 0.0)
+    entry_fee = float(pos.get("entry_fee") or 0.0)
+    funding_pnl = float(pos.get("funding_pnl") or 0.0)
+    if entry_px <= 0.0:
+        return 0.0
+    return round(notional * direction * (last_px / entry_px - 1.0) - entry_fee + funding_pnl, 4)
+
+
+def enrich_open_position(pos: dict[str, Any], last_bar_ms: int | None = None) -> dict[str, Any]:
+    out = dict(pos)
+    direction = int(out.get("dir") or 0)
+    out["opened_utc"] = _backfill_opened_utc(out, last_bar_ms)
+    out["side"] = "LONG" if direction == 1 else "SHORT"
+    pnl = _unrealized_pnl_eur(out)
+    margin = float(out.get("margin") or 0.0)
+    out["unrealized_pnl_eur"] = pnl
+    out["unrealized_pnl_pct"] = round((pnl / margin) * 100.0, 2) if margin > 0.0 else 0.0
+    return out
 
 
 def _empty_profile_export(name: str) -> dict[str, Any]:
@@ -49,6 +136,7 @@ def _empty_profile_export(name: str) -> dict[str, Any]:
         "current_drawdown_pct": 0.0,
         "max_drawdown_pct": 0.0,
         "total_trades": 0,
+        "open_positions_count": 0,
         "liquidations": 0,
         "equity_curve": [],
         "open_positions": [],
@@ -71,6 +159,11 @@ def export_profile(state: dict[str, Any]) -> dict[str, Any]:
         curve.append({"bar_close_utc": row.get("ts"), "equity_eur": eq})
     max_dd = max_drawdown(np.array(equity, dtype=float), init_cap) * 100.0 if equity else 0.0
     trades = state.get("closed_trades") or []
+    last_bar_ms = state.get("last_bar_ms")
+    open_positions = [
+        enrich_open_position(pos, int(last_bar_ms) if last_bar_ms is not None else None)
+        for pos in (state.get("open_positions") or [])
+    ]
     return {
         "label": get_profile(str(state.get("profile"))).summary_en,
         "initial_capital_eur": init_cap,
@@ -79,9 +172,10 @@ def export_profile(state: dict[str, Any]) -> dict[str, Any]:
         "current_drawdown_pct": current_dd,
         "max_drawdown_pct": max_dd,
         "total_trades": len(trades),
+        "open_positions_count": len(open_positions),
         "liquidations": int(summary["n_liq"]),
         "equity_curve": curve or [{"bar_close_utc": _utc_now(), "equity_eur": init_cap}],
-        "open_positions": state.get("open_positions") or [],
+        "open_positions": open_positions,
         "closed_trades": trades[-200:],
     }
 
@@ -96,6 +190,12 @@ def _cfg_for(profile: str, cache_dir: Path, fixture_mode: bool) -> AppConfig:
     cfg.symbols = None
     cfg.validate()
     return cfg
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def run_paper_live_step(
@@ -120,6 +220,8 @@ def run_paper_live_step(
         prior = json.loads(state_path.read_text(encoding="utf-8"))
         if prior.get("paper_only") is not True:
             raise RuntimeError("Refusing to load a state file that is not paper_only")
+    prior_feed = _load_json(feed_path)
+    prior_events = list(prior_feed.get("recent_4h_events") or prior.get("recent_4h_events") or [])
 
     created = prior.get("created_utc") or _utc_now()
     mkt = load_market_data(
@@ -134,6 +236,7 @@ def run_paper_live_step(
     profile_states: dict[str, Any] = {}
     events: list[dict[str, Any]] = []
     prior_profiles = prior.get("profiles") or {}
+    processed_new_bar = False
 
     for name in LIVE_PROFILES:
         cfg = _cfg_for(name, cache_dir, fixture_mode)
@@ -147,9 +250,11 @@ def run_paper_live_step(
             if prev.get("last_bar_ms") is not None and int(prev["last_bar_ms"]) >= last_open_ms:
                 profile_states[name] = prev
                 continue
+            processed_new_bar = True
             port.step_new_bars(catch_up=True)
         else:
             # First run: initialize at 246 EUR and process the latest closed bar only.
+            processed_new_bar = True
             port.step_new_bars(catch_up=False)
         new_state = port.to_state()
         profile_states[name] = new_state
@@ -177,6 +282,8 @@ def run_paper_live_step(
                 }
             )
 
+    recent_events = merge_recent_events(prior_events, events, processed_new_bar=processed_new_bar)
+
     state_payload = {
         "mode": PAPER_TRADING_LABEL,
         "paper_only": True,
@@ -185,6 +292,7 @@ def run_paper_live_step(
         "last_bar_utc": last_bar_utc,
         "last_bar_ms": last_open_ms,
         "profiles": profile_states,
+        "recent_4h_events": recent_events,
     }
     feed = {
         "schema_version": 1,
@@ -192,7 +300,7 @@ def run_paper_live_step(
         "updated_at_utc": state_payload["updated_at_utc"],
         "last_bar_utc": last_bar_utc,
         "created_utc": created,
-        "recent_4h_events": events[-80:],
+        "recent_4h_events": recent_events,
         "profiles": {name: export_profile(profile_states[name]) for name in LIVE_PROFILES},
     }
     validate_paper_live_state(feed)

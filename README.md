@@ -61,7 +61,7 @@ Scheduled workflows start after this workflow is on the default branch.
 
 ### Engines
 
-- **Sniper V4 14D**: causal features, LightGBM 14D predictor (parquet, saved model, or causal training), Top-2 selection, optional BTC hedge 0/50/75%, 4H stops and isolated-margin liquidation checks.
+- **Sniper V4 14D**: causal 40-feature (`FEAT_14D_A`) 3-model ensemble (LogisticRegression + Ridge + LightGBM), 85-bar purged binary 14D target, causal 180-day Top-2 `tau_top2`, optional BTC hedge 0/50/75%, 4H stops and isolated-margin liquidation checks. Trained bundles are cached in `data/cache/` and retrained weekly.
 - **Cascade Drop6 OIFlush 24h 3x**: 4H drop `<= -6%`, OI `< -2%` and volume `> 2.0x` 7D median, 24h hold, idle-cash parking.
 - **BasisCarry 7D DVOL gate 3x**: dollar-neutral inverse-ATR Top-5, DVOL `<= 75` and BTC 7D RV `<= 0.85`.
 - **VRP_AltBeta_Short_3x**: causal 14D VRP (`DVOL - RV_14d_ann`) and BTC 72h return gate, short the top-2 highest 30d-beta alts paired 1:1 with long BTC, 7-day hold, idle-cash parking.
