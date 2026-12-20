@@ -12,6 +12,7 @@ import numpy as np
 from superfusion.config import AppConfig
 from superfusion.constants import FOUR_H_MS, PAPER_ONLY, PAPER_TRADING_LABEL
 from superfusion.data.market import load_market_data
+from superfusion.live.radar import compute_live_top2_radar, json_safe, preserve_top2_radar
 from superfusion.live.schema import LIVE_PROFILE_KEYS, validate_paper_live_state
 from superfusion.paper.metrics import max_drawdown, summarize_paper_state
 from superfusion.paper.portfolio import build_portfolio_from_config
@@ -40,7 +41,10 @@ def _iso_from_ms(ms: int) -> str:
 def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    tmp.write_text(
+        json.dumps(json_safe(payload), indent=2, default=str, allow_nan=False),
+        encoding="utf-8",
+    )
     tmp.replace(path)
 
 
@@ -283,6 +287,19 @@ def run_paper_live_step(
             )
 
     recent_events = merge_recent_events(prior_events, events, processed_new_bar=processed_new_bar)
+    prior_radar = prior_feed.get("top2_radar") or prior.get("top2_radar")
+    top2_radar = preserve_top2_radar(
+        prior_radar,
+        last_bar_utc=last_bar_utc,
+        processed_new_bar=processed_new_bar,
+    )
+    if top2_radar is None:
+        top2_radar = compute_live_top2_radar(
+            mkt,
+            bar_close_utc=last_bar_utc,
+            cache_dir=cache_dir,
+            train_if_missing=True,
+        )
 
     state_payload = {
         "mode": PAPER_TRADING_LABEL,
@@ -293,6 +310,7 @@ def run_paper_live_step(
         "last_bar_ms": last_open_ms,
         "profiles": profile_states,
         "recent_4h_events": recent_events,
+        "top2_radar": top2_radar,
     }
     feed = {
         "schema_version": 1,
@@ -301,6 +319,7 @@ def run_paper_live_step(
         "last_bar_utc": last_bar_utc,
         "created_utc": created,
         "recent_4h_events": recent_events,
+        "top2_radar": top2_radar,
         "profiles": {name: export_profile(profile_states[name]) for name in LIVE_PROFILES},
     }
     validate_paper_live_state(feed)

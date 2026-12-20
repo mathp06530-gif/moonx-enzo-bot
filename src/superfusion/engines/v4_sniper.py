@@ -291,6 +291,28 @@ def add_causal_top2_thresholds(pred_df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def causal_top2_past_scores(pred_df: pd.DataFrame, entry_open_ms: int) -> np.ndarray:
+    """Return the trailing 180-day conf buffer used to compute tau_top2 at entry_open_ms.
+
+    The current bar is excluded, matching add_causal_top2_thresholds.
+    """
+    unique_ts = np.sort(pred_df["entry_open_ms"].unique())
+    past_buf: list[tuple[int, np.ndarray]] = []
+    target = int(entry_open_ms)
+    for ts in unique_ts:
+        ts_i = int(ts)
+        past_buf = [(t, v) for (t, v) in past_buf if t >= ts_i - 180 * DAY_MS]
+        if ts_i == target:
+            if not past_buf:
+                return np.array([], dtype=np.float64)
+            return np.concatenate([v for _, v in past_buf]).astype(np.float64)
+        if ts_i > target:
+            break
+        cur_vals = pred_df.loc[pred_df["entry_open_ms"] == ts, "conf"].to_numpy(dtype=np.float64)
+        past_buf.append((ts_i, cur_vals))
+    return np.array([], dtype=np.float64)
+
+
 def build_v4_signals(
     pred_df: pd.DataFrame,
     regime: pd.DataFrame,

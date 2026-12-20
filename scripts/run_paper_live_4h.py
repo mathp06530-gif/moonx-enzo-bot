@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from superfusion.constants import PAPER_ONLY, PAPER_TRADING_LABEL  # noqa: E402
+from superfusion.live.radar import format_top2_radar_summary  # noqa: E402
 from superfusion.live.runner import run_paper_live_step  # noqa: E402
 from superfusion.safety import assert_paper_only  # noqa: E402
 
@@ -30,6 +31,7 @@ def main() -> int:
             f"{name}: balance={block['current_balance_eur']:.4f} "
             f"trades={block['total_trades']} liq={block['liquidations']}"
         )
+    print(format_top2_radar_summary(feed.get("top2_radar")))
     return 0
 
 
