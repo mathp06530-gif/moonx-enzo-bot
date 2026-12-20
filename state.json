@@ -2,7 +2,7 @@
   "mode": "PAPER TRADING",
   "paper_only": true,
   "created_utc": "2026-12-19T20:59:37Z",
-  "updated_at_utc": "2026-12-20T16:02:24Z",
+  "updated_at_utc": "2026-12-20T19:55:41Z",
   "last_bar_utc": "2026-12-20T16:00:00Z",
   "last_bar_ms": 1797768000000,
   "profiles": {
@@ -1404,5 +1404,103 @@
       "bar_close_utc": "2026-12-20T16:00:00Z",
       "mode": "PAPER TRADING"
     }
-  ]
+  ],
+  "top2_radar": {
+    "bar_close_utc": "2026-12-20T16:00:00Z",
+    "engine": "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)",
+    "tau_top2": 0.44746,
+    "required_percentile": 98.0,
+    "universe_scored": 39,
+    "triggered_count": 0,
+    "top_candidates": [
+      {
+        "rank": 1,
+        "symbol": "NEARUSDT",
+        "score": 0.416685,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.030775,
+        "percentile_180d": 95.22,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 2.3173
+      },
+      {
+        "rank": 2,
+        "symbol": "HBARUSDT",
+        "score": 0.400619,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.046841,
+        "percentile_180d": 93.25,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.04701
+      },
+      {
+        "rank": 3,
+        "symbol": "ALGOUSDT",
+        "score": 0.390933,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.056527,
+        "percentile_180d": 91.72,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.10781
+      },
+      {
+        "rank": 4,
+        "symbol": "BNBUSDT",
+        "score": 0.384637,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.062823,
+        "percentile_180d": 90.57,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 449.5
+      },
+      {
+        "rank": 5,
+        "symbol": "INJUSDT",
+        "score": 0.372152,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.075308,
+        "percentile_180d": 87.92,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 5.002
+      },
+      {
+        "rank": 6,
+        "symbol": "STXUSDT",
+        "score": 0.370474,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.076986,
+        "percentile_180d": 87.57,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.1952
+      },
+      {
+        "rank": 7,
+        "symbol": "TIAUSDT",
+        "score": 0.363207,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.084253,
+        "percentile_180d": 85.89,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.2494
+      },
+      {
+        "rank": 8,
+        "symbol": "SEIUSDT",
+        "score": 0.362969,
+        "tau_top2": 0.44746,
+        "gap_to_tau": -0.084491,
+        "percentile_180d": 85.83,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.03077
+      }
+    ]
+  }
 }
