@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: paper-live-4h
+  cancel-in-progress: false
+
 jobs:
   paper-live:
     runs-on: ubuntu-latest
@@ -42,11 +46,41 @@ jobs:
         run: |
           git config user.name "superfusion-paper-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan paper-live-state-publish
-          git rm -rf . >/dev/null 2>&1 || true
-          cp paper_live/state.json state.json
-          cp paper_live/paper_live_state.json paper_live_state.json
-          git add state.json paper_live_state.json
-          git commit -m "PAPER TRADING live state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push origin HEAD:paper-live-state
+
+          publish_dir="$(mktemp -d)"
+          cp paper_live/state.json "${publish_dir}/state.json"
+          cp paper_live/paper_live_state.json "${publish_dir}/paper_live_state.json"
+
+          published=0
+          attempt=1
+          while [ "${attempt}" -le 4 ]; do
+            git fetch origin +refs/heads/paper-live-state:refs/remotes/origin/paper-live-state || true
+            if git show-ref --verify --quiet refs/remotes/origin/paper-live-state; then
+              git checkout -B paper-live-state-publish origin/paper-live-state
+            else
+              git checkout --orphan "paper-live-state-publish-${attempt}"
+            fi
+            git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+            cp "${publish_dir}/state.json" state.json
+            cp "${publish_dir}/paper_live_state.json" paper_live_state.json
+            git add -- state.json paper_live_state.json
+            if git diff --cached --quiet; then
+              echo "paper-live-state already matches this run; nothing to publish"
+              published=1
+              break
+            fi
+            git commit -m "PAPER TRADING live state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if git push origin HEAD:paper-live-state; then
+              published=1
+              break
+            fi
+            echo "Push rejected on attempt ${attempt}; refreshing paper-live-state and retrying"
+            attempt=$((attempt + 1))
+            sleep $((attempt * 2))
+          done
+
+          if [ "${published}" -ne 1 ]; then
+            echo "Failed to publish paper-live-state"
+            exit 1
+          fi
           echo "Published PAPER TRADING feed to paper-live-state only"
