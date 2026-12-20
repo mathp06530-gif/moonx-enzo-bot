@@ -9,7 +9,21 @@ import pandas as pd
 import requests
 
 from superfusion.constants import FOUR_H_MS, PAPER_TRADING_LABEL
+from superfusion.data.cache import ParquetCache
 from superfusion.safety import assert_paper_only
+
+FULL_LOOKBACK_BARS = 1400
+MIN_CACHED_BARS_FOR_INCREMENTAL = 240
+INCREMENTAL_OVERLAP_BARS = 4
+INCREMENTAL_MIN_BARS = 8
+DVOL_HOUR_MS = 60 * 60 * 1000
+FRAME_UPSERT_KEYS: dict[str, list[str]] = {
+    "klines_4h": ["symbol", "open_time"],
+    "premium_4h": ["symbol", "open_time"],
+    "funding": ["symbol", "funding_time"],
+    "metrics_4h": ["symbol", "open_time"],
+    "dvol": ["open_time"],
+}
 
 OKX = "https://www.okx.com"
 GATE = "https://api.gateio.ws"
@@ -25,6 +39,45 @@ def _now_ms() -> int:
 def _closed_cutoff_ms() -> int:
     now = _now_ms()
     return now - (now % FOUR_H_MS)
+
+
+def _cached_symbol_frame(cached: pd.DataFrame | None, symbol: str | None) -> pd.DataFrame:
+    if cached is None or cached.empty:
+        return pd.DataFrame()
+    if symbol is None or "symbol" not in cached.columns:
+        return cached
+    return cached[cached["symbol"] == symbol]
+
+
+def incremental_lookback_bars(
+    cached: pd.DataFrame | None,
+    *,
+    symbol: str | None,
+    time_col: str,
+    full_lookback: int = FULL_LOOKBACK_BARS,
+    bar_ms: int = FOUR_H_MS,
+    min_cached_bars: int = MIN_CACHED_BARS_FOR_INCREMENTAL,
+) -> int:
+    """Return a short lookback when cache already holds enough history."""
+    sub = _cached_symbol_frame(cached, symbol)
+    if sub.empty or time_col not in sub.columns or len(sub) < min_cached_bars:
+        return full_lookback
+    last = pd.to_numeric(sub[time_col], errors="coerce").max()
+    if pd.isna(last) or int(last) <= 0:
+        return full_lookback
+    cutoff = _closed_cutoff_ms()
+    gap_bars = max(0, int((cutoff - int(last) + bar_ms - 1) // bar_ms))
+    needed = gap_bars + INCREMENTAL_OVERLAP_BARS
+    return int(min(full_lookback, max(INCREMENTAL_MIN_BARS, needed)))
+
+
+def dvol_incremental_start_ms(cached: pd.DataFrame | None) -> int | None:
+    if cached is None or cached.empty or "open_time" not in cached.columns:
+        return None
+    last = pd.to_numeric(cached["open_time"], errors="coerce").max()
+    if pd.isna(last) or int(last) <= 0:
+        return None
+    return int(last) - 2 * DVOL_HOUR_MS
 
 
 class ResilientPublicClient:
@@ -58,20 +111,29 @@ class ResilientPublicClient:
                 time.sleep(min(6.0, 0.35 * (2**attempt)))
         raise RuntimeError(f"Public GET failed: {url}") from last_err
 
-    def fetch_symbol(self, symbol: str, lookback_bars: int = 1400) -> dict[str, pd.DataFrame]:
-        klines = self._klines(symbol, lookback_bars)
+    def fetch_symbol(
+        self,
+        symbol: str,
+        lookback_bars: int = 1400,
+        *,
+        kline_bars: int | None = None,
+        premium_bars: int | None = None,
+        oi_bars: int | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        klines = self._klines(symbol, kline_bars if kline_bars is not None else lookback_bars)
         if klines.empty:
             raise RuntimeError(f"No public 4H klines for {symbol}")
         return {
             "klines": klines,
-            "premium": self._premium(symbol, lookback_bars),
+            "premium": self._premium(symbol, premium_bars if premium_bars is not None else lookback_bars),
             "funding": self._funding(symbol),
-            "oi": self._open_interest(symbol, lookback_bars),
+            "oi": self._open_interest(symbol, oi_bars if oi_bars is not None else lookback_bars),
         }
 
-    def fetch_dvol(self) -> pd.DataFrame:
+    def fetch_dvol(self, start_ms: int | None = None) -> pd.DataFrame:
         end_ms = _now_ms()
-        start_ms = end_ms - 400 * 24 * 60 * 60 * 1000
+        default_start = end_ms - 400 * 24 * 60 * 60 * 1000
+        start_ms = default_start if start_ms is None else max(int(start_ms), default_start)
         status, raw = self._get(
             f"{DERIBIT}/public/get_volatility_index_data",
             {
@@ -466,8 +528,19 @@ def _okx_index(symbol: str) -> str:
     return f"{symbol.replace('USDT', '')}-USDT"
 
 
-def refresh_universe_resilient(symbols: list[str] | tuple[str, ...], lookback_bars: int = 1400) -> dict[str, pd.DataFrame]:
+def _concat_or_empty(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataFrame:
+    if not frames:
+        return pd.DataFrame(columns=columns)
+    return pd.concat(frames, ignore_index=True)
+
+
+def refresh_universe_resilient(
+    symbols: list[str] | tuple[str, ...],
+    lookback_bars: int = FULL_LOOKBACK_BARS,
+    cache: ParquetCache | None = None,
+) -> dict[str, pd.DataFrame]:
     client = ResilientPublicClient()
+    cached = {name: (cache.load(name) if cache is not None else None) for name in FRAME_UPSERT_KEYS}
     klines, premium, funding, metrics = [], [], [], []
     errors: list[str] = []
     # Probe Binance once so a US/geo-blocked runner does not retry fapi for every symbol.
@@ -476,9 +549,29 @@ def refresh_universe_resilient(symbols: list[str] | tuple[str, ...], lookback_ba
     except Exception:
         client.binance_blocked = True
     for i, symbol in enumerate(symbols, start=1):
-        print(f"PAPER TRADING fetch {i}/{len(symbols)} {symbol}", flush=True)
+        kline_bars = incremental_lookback_bars(
+            cached["klines_4h"], symbol=symbol, time_col="open_time", full_lookback=lookback_bars
+        )
+        premium_bars = incremental_lookback_bars(
+            cached["premium_4h"], symbol=symbol, time_col="open_time", full_lookback=lookback_bars
+        )
+        oi_bars = incremental_lookback_bars(
+            cached["metrics_4h"], symbol=symbol, time_col="open_time", full_lookback=lookback_bars
+        )
+        mode = "incremental" if max(kline_bars, premium_bars, oi_bars) < lookback_bars else "full"
+        print(
+            f"PAPER TRADING fetch {i}/{len(symbols)} {symbol} {mode} "
+            f"lookback={kline_bars}/{premium_bars}/{oi_bars}",
+            flush=True,
+        )
         try:
-            pack = client.fetch_symbol(symbol, lookback_bars=lookback_bars)
+            pack = client.fetch_symbol(
+                symbol,
+                lookback_bars=lookback_bars,
+                kline_bars=kline_bars,
+                premium_bars=premium_bars,
+                oi_bars=oi_bars,
+            )
         except Exception as exc:
             errors.append(f"{symbol}: {exc}")
             continue
@@ -489,14 +582,33 @@ def refresh_universe_resilient(symbols: list[str] | tuple[str, ...], lookback_ba
             funding.append(pack["funding"])
         if not pack["oi"].empty:
             metrics.append(pack["oi"])
-    if not klines:
+    cached_klines = cached["klines_4h"]
+    if not klines and (cached_klines is None or cached_klines.empty):
         raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
-    dvol = client.fetch_dvol()
-    return {
-        "klines_4h": pd.concat(klines, ignore_index=True),
-        "premium_4h": pd.concat(premium, ignore_index=True) if premium else pd.DataFrame(columns=["open_time", "symbol", "close"]),
-        "funding": pd.concat(funding, ignore_index=True) if funding else pd.DataFrame(columns=["funding_time", "symbol", "funding_rate"]),
-        "metrics_4h": pd.concat(metrics, ignore_index=True) if metrics else pd.DataFrame(columns=["open_time", "symbol", "sum_open_interest"]),
-        "dvol": dvol,
+    dvol = client.fetch_dvol(start_ms=dvol_incremental_start_ms(cached["dvol"]))
+    fresh = {
+        "klines_4h": _concat_or_empty(
+            klines,
+            ["open_time", "symbol", "open", "high", "low", "close", "volume", "close_time", "quote_volume"],
+        ),
+        "premium_4h": _concat_or_empty(premium, ["open_time", "symbol", "close"]),
+        "funding": _concat_or_empty(funding, ["funding_time", "symbol", "funding_rate"]),
+        "metrics_4h": _concat_or_empty(metrics, ["open_time", "symbol", "sum_open_interest"]),
+        "dvol": dvol if dvol is not None else pd.DataFrame(columns=["open_time", "btc_dvol_close"]),
         "errors": errors,
     }
+    if cache is None:
+        if not klines:
+            raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
+        return fresh
+    merged: dict[str, pd.DataFrame] = {"errors": errors}
+    for name, keys in FRAME_UPSERT_KEYS.items():
+        df = fresh[name]
+        if df is not None and not df.empty:
+            merged[name] = cache.upsert(name, df, keys)
+            continue
+        existing = cache.load(name)
+        merged[name] = existing if existing is not None else df
+    if merged["klines_4h"] is None or merged["klines_4h"].empty:
+        raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
+    return merged
