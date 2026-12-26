@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "paper_only": true,
-  "updated_at_utc": "2026-12-25T21:16:06Z",
-  "last_bar_utc": "2026-12-25T20:00:00Z",
+  "updated_at_utc": "2026-12-26T00:02:20Z",
+  "last_bar_utc": "2026-12-26T00:00:00Z",
   "created_utc": "2026-12-19T20:59:37Z",
   "recent_4h_events": [
     {
@@ -10,254 +10,6 @@
       "type": "open_or_hold",
       "symbol": "BNBUSDT",
       "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "UNIUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "INJUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "H75",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "ADAUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "INJUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "BCHUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "WLDUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "XLMUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "DOGEUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "XRPUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "LINKUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "BNBUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "UNIUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45H75_25Casc_15BC_15VRP",
-      "type": "open_or_hold",
-      "symbol": "INJUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T12:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "V4",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
-      "type": "open_or_hold",
-      "symbol": "UNIUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
-      "type": "open_or_hold",
-      "symbol": "INJUSDT",
-      "sleeve": "VRP",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "V4",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "ADAUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "INJUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "BCHUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "XLMUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "DOGEUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "XRPUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "NEARUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "LINKUSDT",
-      "sleeve": "BC",
-      "bar_close_utc": "2026-12-25T16:00:00Z",
-      "mode": "PAPER TRADING"
-    },
-    {
-      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
-      "type": "open_or_hold",
-      "symbol": "BNBUSDT",
-      "sleeve": "BC",
       "bar_close_utc": "2026-12-25T16:00:00Z",
       "mode": "PAPER TRADING"
     },
@@ -643,13 +395,261 @@
       "symbol": "INJUSDT",
       "sleeve": "VRP",
       "bar_close_utc": "2026-12-25T20:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "V4",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
+      "type": "open_or_hold",
+      "symbol": "UNIUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
+      "type": "open_or_hold",
+      "symbol": "INJUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "V4",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "ADAUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "INJUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "BCHUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "XLMUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "DOGEUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "XRPUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "LINKUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "BNBUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "UNIUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45V4_25Casc_15BC_15VRP_L150",
+      "type": "open_or_hold",
+      "symbol": "INJUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "H75",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "ADAUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "INJUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "BCHUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "WLDUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "XLMUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "DOGEUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "XRPUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "LINKUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "BNBUSDT",
+      "sleeve": "BC",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "NEARUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "UNIUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
+      "mode": "PAPER TRADING"
+    },
+    {
+      "profile": "SF5_45H75_25Casc_15BC_15VRP",
+      "type": "open_or_hold",
+      "symbol": "INJUSDT",
+      "sleeve": "VRP",
+      "bar_close_utc": "2026-12-26T00:00:00Z",
       "mode": "PAPER TRADING"
     }
   ],
   "top2_radar": {
-    "bar_close_utc": "2026-12-25T20:00:00Z",
+    "bar_close_utc": "2026-12-26T00:00:00Z",
     "engine": "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)",
-    "tau_top2": 0.447638,
+    "tau_top2": 0.447639,
     "required_percentile": 98.0,
     "universe_scored": 39,
     "triggered_count": 0,
@@ -657,90 +657,90 @@
       {
         "rank": 1,
         "symbol": "MANAUSDT",
-        "score": 0.396757,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.050881,
-        "percentile_180d": 92.44,
+        "score": 0.413365,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.034274,
+        "percentile_180d": 94.74,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.04695
+        "price": 0.04648
       },
       {
         "rank": 2,
-        "symbol": "ICPUSDT",
-        "score": 0.386188,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.06145,
-        "percentile_180d": 90.51,
+        "symbol": "FETUSDT",
+        "score": 0.398505,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.049134,
+        "percentile_180d": 92.68,
         "triggered": false,
         "side": "SHORT",
-        "price": 1.456
+        "price": 0.0814
       },
       {
         "rank": 3,
-        "symbol": "NEARUSDT",
-        "score": 0.38478,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.062858,
-        "percentile_180d": 90.26,
+        "symbol": "XLMUSDT",
+        "score": 0.389039,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.0586,
+        "percentile_180d": 91.03,
         "triggered": false,
         "side": "SHORT",
-        "price": 2.2223
+        "price": 0.11875
       },
       {
         "rank": 4,
-        "symbol": "XLMUSDT",
-        "score": 0.383873,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.063765,
-        "percentile_180d": 90.06,
+        "symbol": "ICPUSDT",
+        "score": 0.387485,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.060154,
+        "percentile_180d": 90.73,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.11785
+        "price": 1.474
       },
       {
         "rank": 5,
-        "symbol": "FETUSDT",
-        "score": 0.381916,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.065722,
-        "percentile_180d": 89.69,
+        "symbol": "NEARUSDT",
+        "score": 0.37564,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.071999,
+        "percentile_180d": 88.27,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.0804
+        "price": 2.2559
       },
       {
         "rank": 6,
-        "symbol": "STXUSDT",
-        "score": 0.368379,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.079259,
-        "percentile_180d": 86.55,
+        "symbol": "SEIUSDT",
+        "score": 0.375546,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.072093,
+        "percentile_180d": 88.26,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.1857
+        "price": 0.03097
       },
       {
         "rank": 7,
-        "symbol": "HBARUSDT",
-        "score": 0.363707,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.083931,
-        "percentile_180d": 85.41,
+        "symbol": "ETCUSDT",
+        "score": 0.372984,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.074655,
+        "percentile_180d": 87.68,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.04713
+        "price": 4.999
       },
       {
         "rank": 8,
-        "symbol": "SEIUSDT",
-        "score": 0.361444,
-        "tau_top2": 0.447638,
-        "gap_to_tau": -0.086194,
-        "percentile_180d": 84.86,
+        "symbol": "HBARUSDT",
+        "score": 0.369353,
+        "tau_top2": 0.447639,
+        "gap_to_tau": -0.078286,
+        "percentile_180d": 86.81,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.03076
+        "price": 0.04739
       }
     ]
   },
@@ -748,9 +748,9 @@
     "SF5_Asym_V4_5x_Casc_45x_VRP_45x": {
       "label": "Asymmetric 5-engine mix: 45% V4 at 5.0x, 30% Cascade at 4.5x, 25% VRP_AltBeta at 4.5x, zero BasisCarry.",
       "initial_capital_eur": 246.0,
-      "current_balance_eur": 252.60288171133845,
-      "cumulative_gain_pct": 2.6840982566416427,
-      "current_drawdown_pct": -0.4944110418755532,
+      "current_balance_eur": 250.32297404507784,
+      "cumulative_gain_pct": 1.757306522389368,
+      "current_drawdown_pct": -1.392514632636055,
       "max_drawdown_pct": -3.1208123711022773,
       "total_trades": 0,
       "open_positions_count": 4,
@@ -903,6 +903,10 @@
         {
           "bar_close_utc": "2026-12-25T20:00:00+00:00",
           "equity_eur": 252.60288171133845
+        },
+        {
+          "bar_close_utc": "2026-12-26T00:00:00+00:00",
+          "equity_eur": 250.32297404507784
         }
       ],
       "open_positions": [
@@ -913,7 +917,7 @@
           "sym": "NEARUSDT",
           "dir": -1,
           "entry_px": 2.2149,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "atr_pct": 0.031844418208054566,
           "btc_atr_pct": 0.020807601960013185,
           "sl_pct": 0.14329988193624554,
@@ -923,13 +927,13 @@
           "entry_fee": 0.09888168779873882,
           "funding_pnl": 0.032573475000000005,
           "stop_px": 2.5322949085005906,
-          "bars_held": 11,
+          "bars_held": 12,
           "max_bars": 84,
           "opened_ms": 1798070400000,
           "opened_utc": "2026-12-24T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.5286,
-          "unrealized_pnl_pct": -1.91
+          "unrealized_pnl_eur": -2.6278,
+          "unrealized_pnl_pct": -9.5
         },
         {
           "sleeve": "VRP",
@@ -939,9 +943,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 2.2215,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.03506154419992539,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 4.5,
@@ -956,13 +960,13 @@
           "fund_2": -0.011654634375,
           "stop_px1": 2.572001491980604,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 3.2024,
-          "unrealized_pnl_pct": 20.83
+          "unrealized_pnl_eur": 3.0235,
+          "unrealized_pnl_pct": 19.67
         },
         {
           "sleeve": "VRP",
@@ -972,9 +976,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 4.298,
-          "last_px": 4.416,
+          "last_px": 4.47,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.024656699889258026,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 4.5,
@@ -989,13 +993,13 @@
           "fund_2": -0.011654634375,
           "stop_px1": 4.77488523255814,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 2.2499,
-          "unrealized_pnl_pct": 14.63
+          "unrealized_pnl_eur": 2.1595,
+          "unrealized_pnl_pct": 14.05
         },
         {
           "sleeve": "VRP",
@@ -1005,9 +1009,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 5.063,
-          "last_px": 5.212,
+          "last_px": 5.249,
           "btc_entry_px": 45827.4,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.026217281303198746,
           "btc_atr_pct": 0.0220499453747467,
           "lev": 4.5,
@@ -1022,13 +1026,13 @@
           "fund_2": -0.015108070764912291,
           "stop_px1": 5.660321428571428,
           "stop_px2": 41280.1875,
-          "bars_held": 22,
+          "bars_held": 23,
           "max_bars": 42,
           "opened_ms": 1797912000000,
           "opened_utc": "2026-12-22T04:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 1.6792,
-          "unrealized_pnl_pct": 10.65
+          "unrealized_pnl_eur": 1.7678,
+          "unrealized_pnl_pct": 11.21
         }
       ],
       "closed_trades": []
@@ -1036,9 +1040,9 @@
     "SF5_45V4_25Casc_15BC_15VRP_L150": {
       "label": "5-engine 1.50x: 45% V4 + 25% Cascade + 15% BasisCarry + 15% VRP_AltBeta_Short_3x.",
       "initial_capital_eur": 246.0,
-      "current_balance_eur": 247.40860246377792,
-      "cumulative_gain_pct": 0.5726026275520102,
-      "current_drawdown_pct": -1.3465347851701281,
+      "current_balance_eur": 243.99611232685854,
+      "cumulative_gain_pct": -0.8145884850168539,
+      "current_drawdown_pct": -2.7072553650772657,
       "max_drawdown_pct": -3.4982043880063207,
       "total_trades": 1,
       "open_positions_count": 13,
@@ -1191,6 +1195,10 @@
         {
           "bar_close_utc": "2026-12-25T20:00:00+00:00",
           "equity_eur": 247.40860246377792
+        },
+        {
+          "bar_close_utc": "2026-12-26T00:00:00+00:00",
+          "equity_eur": 243.99611232685854
         }
       ],
       "open_positions": [
@@ -1201,7 +1209,7 @@
           "sym": "NEARUSDT",
           "dir": -1,
           "entry_px": 2.2149,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "atr_pct": 0.031844418208054566,
           "btc_atr_pct": 0.020807601960013185,
           "sl_pct": 0.10666666666666667,
@@ -1211,13 +1219,13 @@
           "entry_fee": 0.1490142216090086,
           "funding_pnl": 0.0488602125,
           "stop_px": 2.451156,
-          "bars_held": 11,
+          "bars_held": 12,
           "max_bars": 84,
           "opened_ms": 1798070400000,
           "opened_utc": "2026-12-24T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.7936,
-          "unrealized_pnl_pct": -2.87
+          "unrealized_pnl_eur": -3.9423,
+          "unrealized_pnl_pct": -14.24
         },
         {
           "sleeve": "BC",
@@ -1225,7 +1233,7 @@
           "sym": "ADAUSDT",
           "dir": 1,
           "entry_px": 0.1335,
-          "last_px": 0.1291,
+          "last_px": 0.1305,
           "atr_pct": 0.05034777956126269,
           "lev": 4.5,
           "margin": 4.320956230914503,
@@ -1233,13 +1241,13 @@
           "entry_fee": 0.013847307610291739,
           "funding_pnl": -0.005815791038999376,
           "stop_px": 0.12015,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": -0.6605,
-          "unrealized_pnl_pct": -15.29
+          "unrealized_pnl_eur": -0.4566,
+          "unrealized_pnl_pct": -10.57
         },
         {
           "sleeve": "BC",
@@ -1247,7 +1255,7 @@
           "sym": "INJUSDT",
           "dir": 1,
           "entry_px": 5.153,
-          "last_px": 5.212,
+          "last_px": 5.249,
           "atr_pct": 0.06666019794294582,
           "lev": 4.5,
           "margin": 3.263574944589101,
@@ -1255,13 +1263,13 @@
           "entry_fee": 0.010349866777517692,
           "funding_pnl": 0.010988130480937044,
           "stop_px": 4.6377,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": 0.1688,
-          "unrealized_pnl_pct": 5.17
+          "unrealized_pnl_eur": 0.2742,
+          "unrealized_pnl_pct": 8.4
         },
         {
           "sleeve": "BC",
@@ -1269,7 +1277,7 @@
           "sym": "BCHUSDT",
           "dir": 1,
           "entry_px": 184.1,
-          "last_px": 186.24,
+          "last_px": 187.56,
           "atr_pct": 0.058306820827190194,
           "lev": 4.5,
           "margin": 3.7311338317128353,
@@ -1277,13 +1285,13 @@
           "entry_fee": 0.011846921024469725,
           "funding_pnl": -0.0017562446945872325,
           "stop_px": 165.69,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": 0.1816,
-          "unrealized_pnl_pct": 4.87
+          "unrealized_pnl_eur": 0.302,
+          "unrealized_pnl_pct": 8.09
         },
         {
           "sleeve": "BC",
@@ -1291,7 +1299,7 @@
           "sym": "XLMUSDT",
           "dir": 1,
           "entry_px": 0.12078,
-          "last_px": 0.11785,
+          "last_px": 0.11875,
           "atr_pct": 0.05537813734535048,
           "lev": 4.5,
           "margin": 3.9284555645354033,
@@ -1299,13 +1307,13 @@
           "entry_fee": 0.012447071576466176,
           "funding_pnl": 0.003749514413570818,
           "stop_px": 0.10870200000000001,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": -0.4375,
-          "unrealized_pnl_pct": -11.14
+          "unrealized_pnl_eur": -0.3058,
+          "unrealized_pnl_pct": -7.78
         },
         {
           "sleeve": "BC",
@@ -1313,7 +1321,7 @@
           "sym": "DOGEUSDT",
           "dir": -1,
           "entry_px": 0.05012,
-          "last_px": 0.04995,
+          "last_px": 0.05027,
           "atr_pct": 0.05394196784859197,
           "lev": 4.5,
           "margin": 3.6568766144638847,
@@ -1321,13 +1329,13 @@
           "entry_fee": 0.011551753900598979,
           "funding_pnl": 0.0115685291698565,
           "stop_px": 0.055132,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.0558,
-          "unrealized_pnl_pct": 1.53
+          "unrealized_pnl_eur": -0.0492,
+          "unrealized_pnl_pct": -1.35
         },
         {
           "sleeve": "BC",
@@ -1335,7 +1343,7 @@
           "sym": "XRPUSDT",
           "dir": -1,
           "entry_px": 0.7931,
-          "last_px": 0.8144,
+          "last_px": 0.8186,
           "atr_pct": 0.04775113929066772,
           "lev": 4.5,
           "margin": 4.130982499976294,
@@ -1343,13 +1351,13 @@
           "entry_fee": 0.013046552034095717,
           "funding_pnl": 0.01478044883579018,
           "stop_px": 0.8724100000000001,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.4975,
-          "unrealized_pnl_pct": -12.04
+          "unrealized_pnl_eur": -0.596,
+          "unrealized_pnl_pct": -14.43
         },
         {
           "sleeve": "BC",
@@ -1357,7 +1365,7 @@
           "sym": "NEARUSDT",
           "dir": -1,
           "entry_px": 2.4266,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "atr_pct": 0.08054773875263452,
           "lev": 4.5,
           "margin": 2.4489715517585133,
@@ -1365,13 +1373,13 @@
           "entry_fee": 0.0077427657796079056,
           "funding_pnl": -0.0014139137254077776,
           "stop_px": 2.6692600000000004,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.9187,
-          "unrealized_pnl_pct": 37.51
+          "unrealized_pnl_eur": 0.7661,
+          "unrealized_pnl_pct": 31.28
         },
         {
           "sleeve": "BC",
@@ -1379,7 +1387,7 @@
           "sym": "LINKUSDT",
           "dir": -1,
           "entry_px": 7.9,
-          "last_px": 7.839,
+          "last_px": 7.947,
           "atr_pct": 0.051862567811934907,
           "lev": 4.5,
           "margin": 3.8034969938045435,
@@ -1387,13 +1395,13 @@
           "entry_fee": 0.01207403686217196,
           "funding_pnl": -0.00016773421742678014,
           "stop_px": 8.690000000000001,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.1199,
-          "unrealized_pnl_pct": 3.15
+          "unrealized_pnl_eur": -0.1141,
+          "unrealized_pnl_pct": -3.0
         },
         {
           "sleeve": "BC",
@@ -1401,7 +1409,7 @@
           "sym": "BNBUSDT",
           "dir": -1,
           "entry_px": 454.2,
-          "last_px": 464.85,
+          "last_px": 467.75,
           "atr_pct": 0.04473328300937284,
           "lev": 4.5,
           "margin": 4.4096723399967654,
@@ -1409,13 +1417,13 @@
           "entry_fee": 0.013977022272088514,
           "funding_pnl": 0.01938910879534878,
           "stop_px": 499.62,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.4599,
-          "unrealized_pnl_pct": -10.43
+          "unrealized_pnl_eur": -0.5866,
+          "unrealized_pnl_pct": -13.3
         },
         {
           "sleeve": "VRP",
@@ -1425,9 +1433,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 2.2215,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.03506154419992539,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 4.5,
@@ -1442,13 +1450,13 @@
           "fund_2": -0.006992780624999999,
           "stop_px1": 2.572001491980604,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 1.9215,
-          "unrealized_pnl_pct": 20.83
+          "unrealized_pnl_eur": 1.8141,
+          "unrealized_pnl_pct": 19.67
         },
         {
           "sleeve": "VRP",
@@ -1458,9 +1466,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 4.298,
-          "last_px": 4.416,
+          "last_px": 4.47,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.024656699889258026,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 4.5,
@@ -1475,13 +1483,13 @@
           "fund_2": -0.006992780624999999,
           "stop_px1": 4.77488523255814,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 1.35,
-          "unrealized_pnl_pct": 14.63
+          "unrealized_pnl_eur": 1.2957,
+          "unrealized_pnl_pct": 14.05
         },
         {
           "sleeve": "VRP",
@@ -1491,9 +1499,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 5.063,
-          "last_px": 5.212,
+          "last_px": 5.249,
           "btc_entry_px": 45827.4,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.026217281303198746,
           "btc_atr_pct": 0.0220499453747467,
           "lev": 4.5,
@@ -1508,13 +1516,13 @@
           "fund_2": -0.009064864360923405,
           "stop_px1": 5.660321428571428,
           "stop_px2": 41280.1875,
-          "bars_held": 22,
+          "bars_held": 23,
           "max_bars": 42,
           "opened_ms": 1797912000000,
           "opened_utc": "2026-12-22T04:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 1.0076,
-          "unrealized_pnl_pct": 10.65
+          "unrealized_pnl_eur": 1.0607,
+          "unrealized_pnl_pct": 11.21
         }
       ],
       "closed_trades": [
@@ -1534,9 +1542,9 @@
     "SF5_45H75_25Casc_15BC_15VRP": {
       "label": "Ultra-stable 1.0x 5-engine mix: 45% HedgeBTC75 + 25% Cascade + 15% BasisCarry + 15% VRP_AltBeta.",
       "initial_capital_eur": 246.0,
-      "current_balance_eur": 250.8527820873045,
-      "cumulative_gain_pct": 1.972675645245725,
-      "current_drawdown_pct": -0.15438407570358414,
+      "current_balance_eur": 250.2674361644019,
+      "cumulative_gain_pct": 1.7347301481308586,
+      "current_drawdown_pct": -0.38736624044052315,
       "max_drawdown_pct": -0.6612967702467332,
       "total_trades": 0,
       "open_positions_count": 14,
@@ -1689,6 +1697,10 @@
         {
           "bar_close_utc": "2026-12-25T20:00:00+00:00",
           "equity_eur": 250.8527820873045
+        },
+        {
+          "bar_close_utc": "2026-12-26T00:00:00+00:00",
+          "equity_eur": 250.2674361644019
         }
       ],
       "open_positions": [
@@ -1700,9 +1712,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 2.2149,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "btc_entry_px": 47040.5,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.031844418208054566,
           "btc_atr_pct": 0.020807601960013185,
           "lev": 5.0,
@@ -1717,13 +1729,13 @@
           "fund_2": -0.010152771428571426,
           "stop_px1": 2.5322949085005906,
           "stop_px2": 41395.64,
-          "bars_held": 11,
+          "bars_held": 12,
           "max_bars": 84,
           "opened_ms": 1798070400000,
           "opened_utc": "2026-12-24T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 2.6611,
-          "unrealized_pnl_pct": 9.62
+          "unrealized_pnl_eur": 2.0281,
+          "unrealized_pnl_pct": 7.33
         },
         {
           "sleeve": "BC",
@@ -1731,7 +1743,7 @@
           "sym": "ADAUSDT",
           "dir": 1,
           "entry_px": 0.1335,
-          "last_px": 0.1291,
+          "last_px": 0.1305,
           "atr_pct": 0.05034777956126269,
           "lev": 3.0,
           "margin": 4.320956230914503,
@@ -1739,13 +1751,13 @@
           "entry_fee": 0.009201848404449351,
           "funding_pnl": -0.003877194025999583,
           "stop_px": 0.113475,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": -0.4403,
-          "unrealized_pnl_pct": -10.19
+          "unrealized_pnl_eur": -0.3044,
+          "unrealized_pnl_pct": -7.04
         },
         {
           "sleeve": "BC",
@@ -1753,7 +1765,7 @@
           "sym": "INJUSDT",
           "dir": 1,
           "entry_px": 5.153,
-          "last_px": 5.212,
+          "last_px": 5.249,
           "atr_pct": 0.06666019794294582,
           "lev": 3.0,
           "margin": 3.263574944589101,
@@ -1761,13 +1773,13 @@
           "entry_fee": 0.006891294042191021,
           "funding_pnl": 0.007325420320624698,
           "stop_px": 4.38005,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": 0.1125,
-          "unrealized_pnl_pct": 3.45
+          "unrealized_pnl_eur": 0.1828,
+          "unrealized_pnl_pct": 5.6
         },
         {
           "sleeve": "BC",
@@ -1775,7 +1787,7 @@
           "sym": "BCHUSDT",
           "dir": 1,
           "entry_px": 184.1,
-          "last_px": 186.24,
+          "last_px": 187.56,
           "atr_pct": 0.058306820827190194,
           "lev": 3.0,
           "margin": 3.7311338317128353,
@@ -1783,13 +1795,13 @@
           "entry_fee": 0.007886271205232501,
           "funding_pnl": -0.0011708297963914892,
           "stop_px": 156.48499999999999,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": 0.1211,
-          "unrealized_pnl_pct": 3.25
+          "unrealized_pnl_eur": 0.2013,
+          "unrealized_pnl_pct": 5.4
         },
         {
           "sleeve": "BC",
@@ -1797,7 +1809,7 @@
           "sym": "WLDUSDT",
           "dir": 1,
           "entry_px": 0.2622,
-          "last_px": 0.2546,
+          "last_px": 0.2607,
           "atr_pct": 0.06785986705895172,
           "lev": 3.0,
           "margin": 3.205879428248154,
@@ -1805,13 +1817,13 @@
           "entry_fee": 0.0068032981365598,
           "funding_pnl": 0.03712023672379972,
           "stop_px": 0.22286999999999998,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": -0.2485,
-          "unrealized_pnl_pct": -7.75
+          "unrealized_pnl_eur": -0.0247,
+          "unrealized_pnl_pct": -0.77
         },
         {
           "sleeve": "BC",
@@ -1819,7 +1831,7 @@
           "sym": "XLMUSDT",
           "dir": 1,
           "entry_px": 0.12078,
-          "last_px": 0.11785,
+          "last_px": 0.11875,
           "atr_pct": 0.05537813734535048,
           "lev": 3.0,
           "margin": 3.9284555645354033,
@@ -1827,13 +1839,13 @@
           "entry_fee": 0.008289052004843324,
           "funding_pnl": 0.0024996762757138777,
           "stop_px": 0.10266299999999999,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "LONG",
-          "unrealized_pnl_eur": -0.2917,
-          "unrealized_pnl_pct": -7.43
+          "unrealized_pnl_eur": -0.2039,
+          "unrealized_pnl_pct": -5.19
         },
         {
           "sleeve": "BC",
@@ -1841,7 +1853,7 @@
           "sym": "DOGEUSDT",
           "dir": -1,
           "entry_px": 0.05012,
-          "last_px": 0.04995,
+          "last_px": 0.05027,
           "atr_pct": 0.05394196784859197,
           "lev": 3.0,
           "margin": 3.6568766144638847,
@@ -1849,13 +1861,13 @@
           "entry_fee": 0.007697165309738592,
           "funding_pnl": 0.0077123527799043325,
           "stop_px": 0.057637999999999995,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.0372,
-          "unrealized_pnl_pct": 1.02
+          "unrealized_pnl_eur": -0.0328,
+          "unrealized_pnl_pct": -0.9
         },
         {
           "sleeve": "BC",
@@ -1863,7 +1875,7 @@
           "sym": "XRPUSDT",
           "dir": -1,
           "entry_px": 0.7931,
-          "last_px": 0.8144,
+          "last_px": 0.8186,
           "atr_pct": 0.04775113929066772,
           "lev": 3.0,
           "margin": 4.130982499976294,
@@ -1871,13 +1883,13 @@
           "entry_fee": 0.00869352444408537,
           "funding_pnl": 0.009853632557193452,
           "stop_px": 0.912065,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.3317,
-          "unrealized_pnl_pct": -8.03
+          "unrealized_pnl_eur": -0.3973,
+          "unrealized_pnl_pct": -9.62
         },
         {
           "sleeve": "BC",
@@ -1885,7 +1897,7 @@
           "sym": "NEARUSDT",
           "dir": -1,
           "entry_px": 2.4266,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "atr_pct": 0.08054773875263452,
           "lev": 3.0,
           "margin": 2.4489715517585133,
@@ -1893,13 +1905,13 @@
           "entry_fee": 0.005158339669155505,
           "funding_pnl": -0.0009426091502718513,
           "stop_px": 2.79059,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.6124,
-          "unrealized_pnl_pct": 25.01
+          "unrealized_pnl_eur": 0.5107,
+          "unrealized_pnl_pct": 20.85
         },
         {
           "sleeve": "BC",
@@ -1907,7 +1919,7 @@
           "sym": "LINKUSDT",
           "dir": -1,
           "entry_px": 7.9,
-          "last_px": 7.839,
+          "last_px": 7.947,
           "atr_pct": 0.051862567811934907,
           "lev": 3.0,
           "margin": 3.8034969938045435,
@@ -1915,13 +1927,13 @@
           "entry_fee": 0.008037858754179152,
           "funding_pnl": -0.00011182281161785346,
           "stop_px": 9.084999999999999,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.08,
-          "unrealized_pnl_pct": 2.1
+          "unrealized_pnl_eur": -0.076,
+          "unrealized_pnl_pct": -2.0
         },
         {
           "sleeve": "BC",
@@ -1929,7 +1941,7 @@
           "sym": "BNBUSDT",
           "dir": -1,
           "entry_px": 454.2,
-          "last_px": 464.85,
+          "last_px": 467.75,
           "atr_pct": 0.04473328300937284,
           "lev": 3.0,
           "margin": 4.4096723399967654,
@@ -1937,13 +1949,13 @@
           "entry_fee": 0.00930728839743119,
           "funding_pnl": 0.012926072530232518,
           "stop_px": 522.3299999999999,
-          "bars_held": 35,
+          "bars_held": 36,
           "engine": "BC",
           "opened_ms": 1797724800000,
           "opened_utc": "2026-12-20T00:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": -0.3066,
-          "unrealized_pnl_pct": -6.95
+          "unrealized_pnl_eur": -0.391,
+          "unrealized_pnl_pct": -8.87
         },
         {
           "sleeve": "VRP",
@@ -1953,9 +1965,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 2.2215,
-          "last_px": 2.2223,
+          "last_px": 2.2559,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.03506154419992539,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 3.0,
@@ -1970,13 +1982,13 @@
           "fund_2": -0.004661853750000001,
           "stop_px1": 2.572001491980604,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 1.281,
-          "unrealized_pnl_pct": 13.89
+          "unrealized_pnl_eur": 1.2094,
+          "unrealized_pnl_pct": 13.11
         },
         {
           "sleeve": "VRP",
@@ -1986,9 +1998,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 4.298,
-          "last_px": 4.416,
+          "last_px": 4.47,
           "btc_entry_px": 45162.0,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.024656699889258026,
           "btc_atr_pct": 0.022438599426998638,
           "lev": 3.0,
@@ -2003,13 +2015,13 @@
           "fund_2": -0.004661853750000001,
           "stop_px1": 4.81376,
           "stop_px2": 40601.82587705049,
-          "bars_held": 25,
+          "bars_held": 26,
           "max_bars": 42,
           "opened_ms": 1797868800000,
           "opened_utc": "2026-12-21T16:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.9,
-          "unrealized_pnl_pct": 9.76
+          "unrealized_pnl_eur": 0.8639,
+          "unrealized_pnl_pct": 9.36
         },
         {
           "sleeve": "VRP",
@@ -2019,9 +2031,9 @@
           "dir": -1,
           "btc_dir": 1,
           "entry_px": 5.063,
-          "last_px": 5.212,
+          "last_px": 5.249,
           "btc_entry_px": 45827.4,
-          "btc_last_px": 49431.7,
+          "btc_last_px": 49881.1,
           "atr_pct": 0.026217281303198746,
           "btc_atr_pct": 0.0220499453747467,
           "lev": 3.0,
@@ -2036,13 +2048,13 @@
           "fund_2": -0.005993298470202524,
           "stop_px1": 5.67056,
           "stop_px2": 41244.66,
-          "bars_held": 22,
+          "bars_held": 23,
           "max_bars": 42,
           "opened_ms": 1797912000000,
           "opened_utc": "2026-12-22T04:00:00Z",
           "side": "SHORT",
-          "unrealized_pnl_eur": 0.6662,
-          "unrealized_pnl_pct": 7.1
+          "unrealized_pnl_eur": 0.7013,
+          "unrealized_pnl_pct": 7.48
         }
       ],
       "closed_trades": []
