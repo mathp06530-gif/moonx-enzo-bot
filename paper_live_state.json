@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "paper_only": true,
-  "updated_at_utc": "2026-12-27T16:02:21Z",
-  "last_bar_utc": "2026-12-27T16:00:00Z",
+  "updated_at_utc": "2026-12-27T20:02:35Z",
+  "last_bar_utc": "2026-12-27T20:00:00Z",
   "created_utc": "2026-12-27T15:40:17Z",
   "recent_4h_events": [],
   "top2_radar": {
-    "bar_close_utc": "2026-12-27T16:00:00Z",
+    "bar_close_utc": "2026-12-27T20:00:00Z",
     "engine": "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)",
     "tau_top2": 0.404824,
     "required_percentile": 98.0,
@@ -16,10 +16,10 @@
       {
         "rank": 1,
         "symbol": "XLMUSDT",
-        "score": 0.301677,
+        "score": 0.322934,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.103147,
-        "percentile_180d": 74.83,
+        "gap_to_tau": -0.08189,
+        "percentile_180d": 80.62,
         "triggered": false,
         "side": "SHORT",
         "price": 0.11517
@@ -27,79 +27,79 @@
       {
         "rank": 2,
         "symbol": "DYDXUSDT",
-        "score": 0.297968,
+        "score": 0.320228,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.106856,
-        "percentile_180d": 73.83,
+        "gap_to_tau": -0.084596,
+        "percentile_180d": 79.81,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.05375
+        "price": 0.05368
       },
       {
         "rank": 3,
         "symbol": "MANAUSDT",
-        "score": 0.276947,
+        "score": 0.309493,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.127877,
-        "percentile_180d": 68.55,
+        "gap_to_tau": -0.095331,
+        "percentile_180d": 76.86,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.04628
+        "price": 0.04595
       },
       {
         "rank": 4,
         "symbol": "SNXUSDT",
-        "score": 0.261373,
+        "score": 0.290314,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.143451,
-        "percentile_180d": 64.81,
+        "gap_to_tau": -0.11451,
+        "percentile_180d": 71.86,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.117
+        "price": 0.1171
       },
       {
         "rank": 5,
-        "symbol": "BNBUSDT",
-        "score": 0.248791,
+        "symbol": "1000PEPEUSDT",
+        "score": 0.266746,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.156033,
-        "percentile_180d": 61.96,
+        "gap_to_tau": -0.138078,
+        "percentile_180d": 66.11,
         "triggered": false,
         "side": "SHORT",
-        "price": 469.75
+        "price": 0.003835
       },
       {
         "rank": 6,
-        "symbol": "ETCUSDT",
-        "score": 0.237878,
+        "symbol": "BNBUSDT",
+        "score": 0.26445,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.166946,
-        "percentile_180d": 59.26,
+        "gap_to_tau": -0.140374,
+        "percentile_180d": 65.56,
         "triggered": false,
         "side": "SHORT",
-        "price": 4.916
+        "price": 471.55
       },
       {
         "rank": 7,
-        "symbol": "1000PEPEUSDT",
-        "score": 0.236333,
+        "symbol": "INJUSDT",
+        "score": 0.261856,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.168491,
-        "percentile_180d": 58.9,
+        "gap_to_tau": -0.142968,
+        "percentile_180d": 64.9,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.003803
+        "price": 5.162
       },
       {
         "rank": 8,
-        "symbol": "LTCUSDT",
-        "score": 0.235895,
+        "symbol": "ETCUSDT",
+        "score": 0.261211,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.168929,
-        "percentile_180d": 58.77,
+        "gap_to_tau": -0.143613,
+        "percentile_180d": 64.76,
         "triggered": false,
         "side": "SHORT",
-        "price": 42.7
+        "price": 4.954
       }
     ],
     "model_mode": "ml_ensemble",
@@ -125,6 +125,10 @@
         {
           "bar_close_utc": "2026-12-27T16:00:00+00:00",
           "equity_eur": 346.0
+        },
+        {
+          "bar_close_utc": "2026-12-27T20:00:00+00:00",
+          "equity_eur": 346.0
         }
       ],
       "open_positions": [],
@@ -147,6 +151,10 @@
         },
         {
           "bar_close_utc": "2026-12-27T16:00:00+00:00",
+          "equity_eur": 346.0
+        },
+        {
+          "bar_close_utc": "2026-12-27T20:00:00+00:00",
           "equity_eur": 346.0
         }
       ],
@@ -171,6 +179,10 @@
         {
           "bar_close_utc": "2026-12-27T16:00:00+00:00",
           "equity_eur": 346.0
+        },
+        {
+          "bar_close_utc": "2026-12-27T20:00:00+00:00",
+          "equity_eur": 346.0
         }
       ],
       "open_positions": [],
@@ -193,6 +205,10 @@
         },
         {
           "bar_close_utc": "2026-12-27T16:00:00+00:00",
+          "equity_eur": 346.0
+        },
+        {
+          "bar_close_utc": "2026-12-27T20:00:00+00:00",
           "equity_eur": 346.0
         }
       ],
