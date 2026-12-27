@@ -1,105 +1,105 @@
 {
   "schema_version": 1,
   "paper_only": true,
-  "updated_at_utc": "2026-12-27T15:16:05Z",
+  "updated_at_utc": "2026-12-27T15:43:18Z",
   "last_bar_utc": "2026-12-27T12:00:00Z",
-  "created_utc": "2026-12-27T10:06:45Z",
+  "created_utc": "2026-12-27T15:40:17Z",
   "recent_4h_events": [],
   "top2_radar": {
     "bar_close_utc": "2026-12-27T12:00:00Z",
     "engine": "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)",
-    "tau_top2": 0.402964,
+    "tau_top2": 0.404824,
     "required_percentile": 98.0,
-    "universe_scored": 39,
+    "universe_scored": 38,
     "triggered_count": 0,
     "top_candidates": [
       {
         "rank": 1,
-        "symbol": "SEIUSDT",
-        "score": 0.329931,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.073033,
-        "percentile_180d": 82.19,
+        "symbol": "DYDXUSDT",
+        "score": 0.332465,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.072359,
+        "percentile_180d": 83.37,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.03041
+        "price": 0.05384
       },
       {
         "rank": 2,
         "symbol": "XLMUSDT",
-        "score": 0.320967,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.081997,
-        "percentile_180d": 79.38,
+        "score": 0.313307,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.091517,
+        "percentile_180d": 77.93,
         "triggered": false,
         "side": "SHORT",
         "price": 0.11603
       },
       {
         "rank": 3,
-        "symbol": "ICPUSDT",
-        "score": 0.310564,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.0924,
-        "percentile_180d": 76.45,
-        "triggered": false,
-        "side": "SHORT",
-        "price": 1.434
-      },
-      {
-        "rank": 4,
-        "symbol": "FETUSDT",
-        "score": 0.305699,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.097265,
-        "percentile_180d": 75.1,
-        "triggered": false,
-        "side": "SHORT",
-        "price": 0.0791
-      },
-      {
-        "rank": 5,
         "symbol": "MANAUSDT",
-        "score": 0.301141,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.101823,
-        "percentile_180d": 73.96,
+        "score": 0.297849,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.106975,
+        "percentile_180d": 73.78,
         "triggered": false,
         "side": "SHORT",
         "price": 0.04614
       },
       {
+        "rank": 4,
+        "symbol": "SNXUSDT",
+        "score": 0.28857,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.116254,
+        "percentile_180d": 71.43,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.1164
+      },
+      {
+        "rank": 5,
+        "symbol": "1000PEPEUSDT",
+        "score": 0.274866,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.129958,
+        "percentile_180d": 68.06,
+        "triggered": false,
+        "side": "SHORT",
+        "price": 0.003809
+      },
+      {
         "rank": 6,
         "symbol": "ETCUSDT",
-        "score": 0.268419,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.134545,
-        "percentile_180d": 65.46,
+        "score": 0.271885,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.132939,
+        "percentile_180d": 67.35,
         "triggered": false,
         "side": "SHORT",
         "price": 4.925
       },
       {
         "rank": 7,
-        "symbol": "LTCUSDT",
-        "score": 0.265525,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.137439,
-        "percentile_180d": 64.74,
+        "symbol": "GALAUSDT",
+        "score": 0.268452,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.136372,
+        "percentile_180d": 66.59,
         "triggered": false,
         "side": "SHORT",
-        "price": 42.58
+        "price": 0.000855
       },
       {
         "rank": 8,
-        "symbol": "AVAXUSDT",
-        "score": 0.264063,
-        "tau_top2": 0.402964,
-        "gap_to_tau": -0.138901,
-        "percentile_180d": 64.35,
+        "symbol": "BNBUSDT",
+        "score": 0.263321,
+        "tau_top2": 0.404824,
+        "gap_to_tau": -0.141503,
+        "percentile_180d": 65.3,
         "triggered": false,
         "side": "SHORT",
-        "price": 5.782
+        "price": 470.85
       }
     ],
     "model_mode": "ml_ensemble",
@@ -107,8 +107,8 @@
     "model_cutoff_utc": "2026-12-13T04:00:00Z"
   },
   "profiles": {
-    "SF5_Asym_V4_5x_Casc_45x_VRP_45x": {
-      "label": "Asymmetric 5-engine mix: 45% V4 at 5.0x, 30% Cascade at 4.5x, 25% VRP_AltBeta at 4.5x, zero BasisCarry.",
+    "V7_SF8_SplitH75_25_B": {
+      "label": "Leak-free Super-Fusion V7 champion: 36% V4 + 12% H75 + 10% Cascade + 6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1, with H75 SL x1.6 and NL SL x0.8. PAPER TRADING only.",
       "initial_capital_eur": 346.0,
       "current_balance_eur": 346.0,
       "cumulative_gain_pct": 0.0,
@@ -119,9 +119,24 @@
       "liquidations": 0,
       "equity_curve": [
         {
-          "bar_close_utc": "2026-12-27T08:00:00+00:00",
+          "bar_close_utc": "2026-12-27T12:00:00+00:00",
           "equity_eur": 346.0
-        },
+        }
+      ],
+      "open_positions": [],
+      "closed_trades": []
+    },
+    "SF5_Asym_V4_5x_Casc_45x_VRP_45x": {
+      "label": "Leak-free Super-Fusion V7 champion: 36% V4 + 12% H75 + 10% Cascade + 6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1, with H75 SL x1.6 and NL SL x0.8. PAPER TRADING only.",
+      "initial_capital_eur": 346.0,
+      "current_balance_eur": 346.0,
+      "cumulative_gain_pct": 0.0,
+      "current_drawdown_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "total_trades": 0,
+      "open_positions_count": 0,
+      "liquidations": 0,
+      "equity_curve": [
         {
           "bar_close_utc": "2026-12-27T12:00:00+00:00",
           "equity_eur": 346.0
@@ -131,7 +146,7 @@
       "closed_trades": []
     },
     "SF5_45V4_25Casc_15BC_15VRP_L150": {
-      "label": "5-engine 1.50x: 45% V4 + 25% Cascade + 15% BasisCarry + 15% VRP_AltBeta_Short_3x.",
+      "label": "Leak-free Super-Fusion V7 champion: 36% V4 + 12% H75 + 10% Cascade + 6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1, with H75 SL x1.6 and NL SL x0.8. PAPER TRADING only.",
       "initial_capital_eur": 346.0,
       "current_balance_eur": 346.0,
       "cumulative_gain_pct": 0.0,
@@ -141,10 +156,6 @@
       "open_positions_count": 0,
       "liquidations": 0,
       "equity_curve": [
-        {
-          "bar_close_utc": "2026-12-27T08:00:00+00:00",
-          "equity_eur": 346.0
-        },
         {
           "bar_close_utc": "2026-12-27T12:00:00+00:00",
           "equity_eur": 346.0
@@ -154,7 +165,7 @@
       "closed_trades": []
     },
     "SF5_45H75_25Casc_15BC_15VRP": {
-      "label": "Ultra-stable 1.0x 5-engine mix: 45% HedgeBTC75 + 25% Cascade + 15% BasisCarry + 15% VRP_AltBeta.",
+      "label": "Leak-free Super-Fusion V7 champion: 36% V4 + 12% H75 + 10% Cascade + 6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1, with H75 SL x1.6 and NL SL x0.8. PAPER TRADING only.",
       "initial_capital_eur": 346.0,
       "current_balance_eur": 346.0,
       "cumulative_gain_pct": 0.0,
@@ -165,10 +176,6 @@
       "liquidations": 0,
       "equity_curve": [
         {
-          "bar_close_utc": "2026-12-27T08:00:00+00:00",
-          "equity_eur": 346.0
-        },
-        {
           "bar_close_utc": "2026-12-27T12:00:00+00:00",
           "equity_eur": 346.0
         }
@@ -176,5 +183,32 @@
       "open_positions": [],
       "closed_trades": []
     }
-  }
+  },
+  "strategy_version": "V7_SF8_SplitH75_25_B+H75SLx1.6+NLSLx0.8",
+  "model_mode": "ml_ensemble",
+  "is_trained": true,
+  "model_version": "a357382567ebc4c3",
+  "trained_until_utc": "2026-12-13T04:00:00Z",
+  "tau": 0.404824,
+  "universe_size": 38,
+  "delisted_symbols": [
+    "FTMUSDT",
+    "MKRUSDT"
+  ],
+  "weights": {
+    "V4": 0.36,
+    "H75": 0.12,
+    "Casc": 0.1,
+    "BC": 0.06,
+    "VRP": 0.14,
+    "NL": 0.1,
+    "E4": 0.04,
+    "E1": 0.08
+  },
+  "sl_multipliers": {
+    "H75": 1.6,
+    "NL": 0.8
+  },
+  "e4_weight_configurable": true,
+  "leakfree": "PA_lag1 + qvol_lag1"
 }
