@@ -15,6 +15,9 @@ from superfusion.engines.features import FEAT_14D_A, PURGE_BARS, build_feature_f
 RETRAIN_EVERY_MS = 7 * DAY_MS
 MIN_TRAIN_ROWS = 200
 ENSEMBLE_CACHE_PREFIX = "v4_ensemble_"
+STABLE_ENSEMBLE_NAME = "v4_ensemble.joblib"
+MODEL_MODE_ML = "ml_ensemble"
+MODEL_MODE_FALLBACK = "heuristic_fallback"
 
 
 def _finite_feature_matrix(frame: pd.DataFrame) -> np.ndarray:
@@ -58,7 +61,16 @@ class V4Predictor:
     def load_model(self, path: str | Path) -> None:
         import joblib
 
-        bundle = joblib.load(path)
+        path = Path(path)
+        try:
+            bundle = joblib.load(path)
+        except Exception:
+            import pickle
+
+            with path.open("rb") as handle:
+                bundle = pickle.load(handle)
+        if not isinstance(bundle, dict):
+            raise ValueError(f"V4 ensemble artifact is not a dict bundle: {path}")
         self._apply_bundle(bundle)
 
     def save_model(self, path: str | Path) -> None:
@@ -80,16 +92,18 @@ class V4Predictor:
         }
 
     def _apply_bundle(self, bundle: dict) -> None:
-        cols = list(bundle.get("feature_cols") or [])
+        cols = list(bundle.get("feature_cols") or bundle.get("feat_cols") or [])
         if cols and cols != list(FEAT_14D_A):
             raise ValueError("Cached V4 ensemble feature columns do not match FEAT_14D_A")
         self.imputer = bundle["imputer"]
         self.scaler = bundle["scaler"]
         self.lr = bundle["lr"]
         self.ridge = bundle["ridge"]
-        self.lgb = bundle["lgb"]
+        self.lgb = bundle.get("lgb", bundle.get("lgbm"))
         self.cutoff_ms = bundle.get("cutoff_ms")
         self.model = self.lgb
+        if not self.is_trained:
+            raise ValueError("V4 ensemble bundle is missing LogisticRegression, Ridge, or LightGBM")
 
     def _prepare_train(self, features: pd.DataFrame) -> tuple[pd.DataFrame, int]:
         cutoff = training_cutoff_ms(features)
@@ -110,12 +124,14 @@ class V4Predictor:
         if len(train) < MIN_TRAIN_ROWS:
             self.imputer = self.scaler = self.lr = self.ridge = self.lgb = None
             self.model = None
-            return
+            raise RuntimeError(
+                f"V4 ensemble training needs at least {MIN_TRAIN_ROWS} causal rows, got {len(train)}"
+            )
         y = train["y"].to_numpy(dtype=np.int32)
         if len(np.unique(y)) < 2:
             self.imputer = self.scaler = self.lr = self.ridge = self.lgb = None
             self.model = None
-            return
+            raise RuntimeError("V4 ensemble training labels must contain both classes")
         x_raw = _finite_feature_matrix(train)
         imputer = SimpleImputer(strategy="median", keep_empty_features=True)
         x_imp = imputer.fit_transform(x_raw)
@@ -150,6 +166,11 @@ class V4Predictor:
         self.model = lgb
         if model_path:
             self.save_model(model_path)
+        print(
+            "PAPER TRADING V4 ensemble trained "
+            f"rows={len(train)} cutoff_ms={cutoff} features={len(FEAT_14D_A)}",
+            flush=True,
+        )
 
     def _score_proba(self, features: pd.DataFrame) -> np.ndarray:
         x_raw = _finite_feature_matrix(features)
@@ -161,10 +182,14 @@ class V4Predictor:
         p_lgb = self.lgb.predict_proba(x_imp)[:, 1]
         return (p_lr + p_ridge + p_lgb) / 3.0
 
-    def predict_frame(self, features: pd.DataFrame) -> pd.DataFrame:
+    def predict_frame(self, features: pd.DataFrame, *, allow_fallback: bool = False) -> pd.DataFrame:
         feat = features.copy()
         if not self.is_trained:
-            # Causal fallback: fade 7D residual vs BTC, mapped into a probability-like score.
+            if not allow_fallback:
+                raise RuntimeError(
+                    "V4 ensemble is not trained; refusing silent 7D BTC-residual heuristic fallback"
+                )
+            # Research-only fallback: fade 7D residual vs BTC, mapped into a probability-like score.
             rel = feat["pct_ret_7d"].fillna(0.0) - feat["btc_pct_ret_7d"].fillna(0.0)
             score = -rel - 0.5 * feat["pct_ret_3d"].fillna(0.0)
             p_score = 1.0 / (1.0 + np.exp(-np.clip(score.to_numpy(dtype=np.float64) * 8.0, -20.0, 20.0)))
@@ -206,30 +231,51 @@ def cache_path_for_cutoff(cache_dir: str | Path, cutoff_ms: int) -> Path:
     return Path(cache_dir) / f"{ENSEMBLE_CACHE_PREFIX}{_cutoff_date(cutoff_ms)}.joblib"
 
 
+def _bundle_cutoff_ms(path: Path) -> int | None:
+    predictor = V4Predictor()
+    try:
+        predictor.load_model(path)
+    except Exception:
+        return None
+    if not predictor.is_trained or predictor.cutoff_ms is None:
+        return None
+    return int(predictor.cutoff_ms)
+
+
+def ensemble_is_reusable(path: str | Path, cutoff_ms: int) -> bool:
+    cached_cut = _bundle_cutoff_ms(Path(path))
+    if cached_cut is None:
+        return False
+    # Retrain weekly: reuse a bundle whose cutoff is within 7 days and not in the future.
+    return 0 <= (int(cutoff_ms) - cached_cut) < RETRAIN_EVERY_MS
+
+
 def find_reusable_cache(cache_dir: str | Path, cutoff_ms: int) -> Path | None:
     root = Path(cache_dir)
     if not root.exists():
         return None
     exact = cache_path_for_cutoff(root, cutoff_ms)
-    if exact.exists():
+    if exact.exists() and ensemble_is_reusable(exact, cutoff_ms):
         return exact
     best: tuple[int, Path] | None = None
-    for path in root.glob(f"{ENSEMBLE_CACHE_PREFIX}*.joblib"):
-        try:
-            import joblib
-
-            bundle = joblib.load(path)
-        except Exception:
-            continue
-        cached_cut = bundle.get("cutoff_ms")
+    for path in list(root.glob(f"{ENSEMBLE_CACHE_PREFIX}*.joblib")) + [root / STABLE_ENSEMBLE_NAME]:
+        cached_cut = _bundle_cutoff_ms(path)
         if cached_cut is None:
             continue
-        cached_cut = int(cached_cut)
-        # Retrain weekly: reuse a bundle whose cutoff is within 7 days and not in the future.
         if 0 <= (cutoff_ms - cached_cut) < RETRAIN_EVERY_MS:
             if best is None or cached_cut > best[0]:
                 best = (cached_cut, path)
     return None if best is None else best[1]
+
+
+def _persist_ensemble(predictor: V4Predictor, paths: list[Path]) -> None:
+    seen: set[Path] = set()
+    for path in paths:
+        resolved = Path(path)
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        predictor.save_model(resolved)
 
 
 def load_or_train_ensemble(
@@ -237,6 +283,7 @@ def load_or_train_ensemble(
     cache_dir: str | Path | None = None,
     model_path: str | Path | None = None,
     train_if_missing: bool = True,
+    persist_paths: list[str | Path] | None = None,
 ) -> V4Predictor:
     predictor = V4Predictor()
     cutoff = training_cutoff_ms(features)
@@ -249,22 +296,71 @@ def load_or_train_ensemble(
         reusable = find_reusable_cache(cache_dir, cutoff)
         if reusable is not None:
             candidates.append(reusable)
+        stable = Path(cache_dir) / STABLE_ENSEMBLE_NAME
+        if stable.exists():
+            candidates.append(stable)
+    seen_paths: set[Path] = set()
     for path in candidates:
+        path = Path(path)
+        if path in seen_paths or not path.exists():
+            continue
+        seen_paths.add(path)
         try:
+            cached_cut = _bundle_cutoff_ms(path)
+            if cached_cut is None:
+                predictor.load_model(path)
+                if predictor.is_trained and predictor.cutoff_ms is None:
+                    print(f"PAPER TRADING V4 ensemble loaded frozen bundle {path}", flush=True)
+                    save_paths = []
+                    if model_path and Path(model_path).suffix in {".joblib", ".pkl"}:
+                        save_paths.append(Path(model_path))
+                    for extra in persist_paths or []:
+                        save_paths.append(Path(extra))
+                    missing = [p for p in save_paths if not Path(p).exists()]
+                    if missing:
+                        _persist_ensemble(predictor, missing)
+                    return predictor
+                predictor = V4Predictor()
+                continue
+            if not ensemble_is_reusable(path, cutoff):
+                continue
             predictor.load_model(path)
             if predictor.is_trained:
+                print(
+                    f"PAPER TRADING V4 ensemble loaded {path} cutoff_ms={predictor.cutoff_ms}",
+                    flush=True,
+                )
+                save_paths: list[Path] = []
+                if model_path and Path(model_path).suffix in {".joblib", ".pkl"}:
+                    save_paths.append(Path(model_path))
+                for extra in persist_paths or []:
+                    save_paths.append(Path(extra))
+                if cache_dir is not None:
+                    save_paths.append(Path(cache_dir) / STABLE_ENSEMBLE_NAME)
+                missing = [p for p in save_paths if not Path(p).exists()]
+                if missing:
+                    _persist_ensemble(predictor, missing)
                 return predictor
         except Exception:
             predictor = V4Predictor()
             continue
     if train_if_missing:
-        save_to = None
+        predictor.train_causal(features)
+        save_paths: list[Path] = []
         if cache_dir is not None:
             Path(cache_dir).mkdir(parents=True, exist_ok=True)
-            save_to = cache_path_for_cutoff(cache_dir, cutoff)
-        elif model_path:
-            save_to = Path(model_path)
-        predictor.train_causal(features, model_path=save_to)
+            save_paths.append(cache_path_for_cutoff(cache_dir, cutoff))
+            save_paths.append(Path(cache_dir) / STABLE_ENSEMBLE_NAME)
+        if model_path and Path(model_path).suffix in {".joblib", ".pkl"}:
+            save_paths.append(Path(model_path))
+        for extra in persist_paths or []:
+            save_paths.append(Path(extra))
+        if save_paths:
+            _persist_ensemble(predictor, save_paths)
+    if not predictor.is_trained:
+        raise RuntimeError(
+            "V4 LogReg+Ridge+LightGBM ensemble is not trained; live scoring cannot continue"
+        )
     return predictor
 
 
@@ -401,18 +497,42 @@ def prepare_v4_predictions(
     model_path: str | Path | None = None,
     train_if_missing: bool = True,
     cache_dir: str | Path | None = None,
+    persist_paths: list[str | Path] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    pred, features, regime, _predictor = fit_v4_predictions(
+        mkt,
+        prediction_parquet=prediction_parquet,
+        model_path=model_path,
+        train_if_missing=train_if_missing,
+        cache_dir=cache_dir,
+        persist_paths=persist_paths,
+    )
+    return pred, features, regime
+
+
+def fit_v4_predictions(
+    mkt: MarketData,
+    prediction_parquet: str | None = None,
+    model_path: str | Path | None = None,
+    train_if_missing: bool = True,
+    cache_dir: str | Path | None = None,
+    persist_paths: list[str | Path] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, V4Predictor]:
     features = build_feature_frame(mkt)
     regime = build_regime_frame(mkt)
     predictor = V4Predictor()
     if prediction_parquet:
         pred = predictor.load_predictions(prediction_parquet)
+        predictor.model = "prediction_parquet"
     else:
         predictor = load_or_train_ensemble(
             features,
             cache_dir=cache_dir,
             model_path=model_path,
             train_if_missing=train_if_missing,
+            persist_paths=persist_paths,
         )
         pred = predictor.predict_frame(features)
-    return pred, features, regime
+        if not predictor.is_trained:
+            raise RuntimeError("V4 ensemble scoring finished without a trained model")
+    return pred, features, regime, predictor

@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "5 0,4,8,12,16,20 * * *"
   workflow_dispatch:
+    inputs:
+      reset_state:
+        description: "Reset paper-live state and start all 3 profiles cleanly at 346.00 EUR"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,10 +52,24 @@ jobs:
           if git show-ref --verify --quiet refs/remotes/origin/paper-live-state; then
             git show origin/paper-live-state:state.json > paper_live/state.json || true
             git show origin/paper-live-state:paper_live_state.json > paper_live/paper_live_state.json || true
+            if git cat-file -e origin/paper-live-state:v4_ensemble.joblib 2>/dev/null; then
+              git show origin/paper-live-state:v4_ensemble.joblib > paper_live/v4_ensemble.joblib
+            fi
           fi
 
       - name: Run idempotent 4H PAPER TRADING step
-        run: python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache
+        env:
+          RESET_STATE: ${{ github.event.inputs.reset_state || 'false' }}
+        run: |
+          extra_args=()
+          if [ "${RESET_STATE}" = "true" ]; then
+            extra_args+=(--reset-state)
+            echo "PAPER TRADING reset_state=true: starting cleanly at 346.00 EUR"
+          fi
+          python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache "${extra_args[@]}"
+          python -c "import json; from pathlib import Path; feed=json.loads(Path('paper_live/paper_live_state.json').read_text()); radar=feed.get('top2_radar') or {}; print('PAPER TRADING ensemble check model_mode=%s is_trained=%s tau_top2=%s' % (radar.get('model_mode'), radar.get('is_trained'), radar.get('tau_top2')));
+          raise SystemExit('V4 ensemble was not trained; refusing silent heuristic fallback') if radar.get('model_mode') != 'ml_ensemble' or radar.get('is_trained') is not True else None;
+          raise SystemExit('Missing paper_live/v4_ensemble.joblib after the 4H step') if not Path('paper_live/v4_ensemble.joblib').exists() else None"
 
       - name: Publish paper-live-state only
         run: |
@@ -60,6 +79,7 @@ jobs:
           publish_dir="$(mktemp -d)"
           cp paper_live/state.json "${publish_dir}/state.json"
           cp paper_live/paper_live_state.json "${publish_dir}/paper_live_state.json"
+          cp paper_live/v4_ensemble.joblib "${publish_dir}/v4_ensemble.joblib"
 
           published=0
           attempt=1
@@ -73,7 +93,8 @@ jobs:
             git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
             cp "${publish_dir}/state.json" state.json
             cp "${publish_dir}/paper_live_state.json" paper_live_state.json
-            git add -- state.json paper_live_state.json
+            cp "${publish_dir}/v4_ensemble.joblib" v4_ensemble.joblib
+            git add -- state.json paper_live_state.json v4_ensemble.joblib
             if git diff --cached --quiet; then
               echo "paper-live-state already matches this run; nothing to publish"
               published=1

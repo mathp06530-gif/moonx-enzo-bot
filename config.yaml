@@ -5,7 +5,7 @@ mode: PAPER_TRADING
 paper_only: true
 
 profile: SF_60V4_40Casc
-capital_eur: 246.0
+capital_eur: 346.0
 fee_stress: 1
 adv_cap_frac: 0.05
 bar_cap_frac: 0.25
@@ -26,7 +26,7 @@ data:
 
 v4:
   prediction_parquet: null
-  model_path: models/v4_lgbm_14d.txt
+  model_path: models/v4_ensemble.joblib
   train_if_missing: true
   top_k: 2
   max_slots: 4

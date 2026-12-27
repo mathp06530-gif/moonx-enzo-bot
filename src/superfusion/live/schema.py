@@ -5,6 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from superfusion.constants import LIVE_CAPITAL_EUR
+from superfusion.engines.v4_sniper import MODEL_MODE_ML
+
 REQUIRED_TOP = (
     "schema_version",
     "paper_only",
@@ -76,8 +79,8 @@ def validate_paper_live_state(payload: dict[str, Any]) -> None:
         miss = [k for k in REQUIRED_PROFILE if k not in block]
         if miss:
             raise ValueError(f"{key} missing keys: {miss}")
-        if float(block["initial_capital_eur"]) != 246.0:
-            raise ValueError(f"{key} initial_capital_eur must be 246.0")
+        if float(block["initial_capital_eur"]) != float(LIVE_CAPITAL_EUR):
+            raise ValueError(f"{key} initial_capital_eur must be {LIVE_CAPITAL_EUR}")
         if int(block["open_positions_count"]) != len(block.get("open_positions") or []):
             raise ValueError(f"{key} open_positions_count must match open_positions")
         if not isinstance(block["equity_curve"], list) or not block["equity_curve"]:
@@ -107,6 +110,10 @@ def _validate_top2_radar(radar: Any, last_bar_utc: Any) -> None:
         raise ValueError("top2_radar.bar_close_utc must match last_bar_utc")
     if float(radar["required_percentile"]) != 98.0:
         raise ValueError("top2_radar.required_percentile must be 98.0")
+    if radar.get("model_mode") != MODEL_MODE_ML:
+        raise ValueError("top2_radar.model_mode must be ml_ensemble")
+    if radar.get("is_trained") is not True:
+        raise ValueError("top2_radar.is_trained must be true")
     if not _finite_or_none(radar.get("tau_top2")):
         raise ValueError("top2_radar.tau_top2 must be finite or null")
     candidates = radar["top_candidates"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +13,10 @@ import pandas as pd
 from superfusion.constants import FOUR_H_MS
 from superfusion.data.market import MarketData
 from superfusion.engines.v4_sniper import (
+    MODEL_MODE_ML,
     add_causal_top2_thresholds,
     causal_top2_past_scores,
-    prepare_v4_predictions,
+    fit_v4_predictions,
 )
 
 TOP2_RADAR_ENGINE = "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)"
@@ -85,6 +87,9 @@ def build_top2_radar(
     last_open_ms: int,
     prices: dict[str, float | None] | None = None,
     past_scores: np.ndarray | None = None,
+    model_mode: str = MODEL_MODE_ML,
+    is_trained: bool = True,
+    model_cutoff_utc: str | None = None,
 ) -> dict[str, Any]:
     """Build the public top2_radar object from already-ranked live V4 scores."""
     entry_open_ms = int(last_open_ms) + FOUR_H_MS
@@ -137,8 +142,17 @@ def build_top2_radar(
         "universe_scored": len(scored_rows),
         "triggered_count": triggered_count,
         "top_candidates": top_candidates,
+        "model_mode": model_mode,
+        "is_trained": bool(is_trained),
+        "model_cutoff_utc": model_cutoff_utc,
     }
     return json_safe(radar)
+
+
+def _cutoff_utc(cutoff_ms: int | None) -> str | None:
+    if cutoff_ms is None:
+        return None
+    return datetime.fromtimestamp(int(cutoff_ms) / 1000.0, tz=UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def compute_live_top2_radar(
@@ -147,13 +161,19 @@ def compute_live_top2_radar(
     bar_close_utc: str,
     cache_dir: str | Path | None = None,
     train_if_missing: bool = True,
+    model_path: str | Path | None = None,
+    persist_paths: list[str | Path] | None = None,
 ) -> dict[str, Any]:
     """Score the latest closed 4H bar with the live V4 ensemble and causal tau_top2."""
-    pred, _features, _regime = prepare_v4_predictions(
+    pred, _features, _regime, predictor = fit_v4_predictions(
         mkt,
         train_if_missing=train_if_missing,
         cache_dir=cache_dir,
+        model_path=model_path,
+        persist_paths=persist_paths,
     )
+    if not predictor.is_trained:
+        raise RuntimeError("Live Top-2 radar requires a trained V4 LogReg+Ridge+LightGBM ensemble")
     ranked = add_causal_top2_thresholds(pred)
     last_open_ms = int(mkt.times[-1])
     entry_open_ms = last_open_ms + FOUR_H_MS
@@ -164,6 +184,9 @@ def compute_live_top2_radar(
         last_open_ms=last_open_ms,
         prices=last_closed_prices(mkt),
         past_scores=past_scores,
+        model_mode=MODEL_MODE_ML,
+        is_trained=True,
+        model_cutoff_utc=_cutoff_utc(predictor.cutoff_ms),
     )
 
 
@@ -179,6 +202,8 @@ def preserve_top2_radar(
         return None
     if not isinstance(prior_radar.get("top_candidates"), list):
         return None
+    if prior_radar.get("model_mode") != MODEL_MODE_ML or prior_radar.get("is_trained") is not True:
+        return None
     return json_safe(prior_radar)
 
 
@@ -193,7 +218,8 @@ def format_top2_radar_summary(radar: dict[str, Any] | None) -> str:
         f"TOP-2% ML RADAR | {radar.get('engine', TOP2_RADAR_ENGINE)}",
         (
             f"bar_close_utc={radar.get('bar_close_utc')} tau_top2={tau_txt} "
-            f"triggered={triggered}/{universe}"
+            f"triggered={triggered}/{universe} model_mode={radar.get('model_mode')} "
+            f"is_trained={radar.get('is_trained')}"
         ),
     ]
     candidates = list(radar.get("top_candidates") or [])[:TOP2_LOG_LIMIT]
