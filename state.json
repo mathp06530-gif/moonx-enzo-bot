@@ -2,16 +2,16 @@
   "mode": "PAPER TRADING",
   "paper_only": true,
   "created_utc": "2026-12-27T15:40:17Z",
-  "updated_at_utc": "2026-12-27T15:43:18Z",
-  "last_bar_utc": "2026-12-27T12:00:00Z",
-  "last_bar_ms": 1798358400000,
+  "updated_at_utc": "2026-12-27T16:02:21Z",
+  "last_bar_utc": "2026-12-27T16:00:00Z",
+  "last_bar_ms": 1798372800000,
   "profiles": {
     "V7_SF8_SplitH75_25_B": {
       "mode": "PAPER TRADING",
       "paper_only": true,
       "profile": "V7_SF8_SplitH75_25_B",
       "initial_capital": 346.0,
-      "last_bar_ms": 1798358400000,
+      "last_bar_ms": 1798372800000,
       "vault_eq": 0.0,
       "total_hwm": 346.0,
       "pending_sweep": 0.0,
@@ -96,6 +96,22 @@
             "E1": 27.68
           },
           "mode": "PAPER TRADING"
+        },
+        {
+          "ts": "2026-12-27T16:00:00+00:00",
+          "t_ms": 1798372800000,
+          "equity": 346.0,
+          "sleeves": {
+            "V4": 124.56,
+            "H75": 41.519999999999996,
+            "Casc": 34.6,
+            "BC": 20.759999999999998,
+            "VRP": 48.440000000000005,
+            "NL": 34.6,
+            "E4": 13.84,
+            "E1": 27.68
+          },
+          "mode": "PAPER TRADING"
         }
       ],
       "closed_trades": [],
@@ -105,7 +121,7 @@
   },
   "recent_4h_events": [],
   "top2_radar": {
-    "bar_close_utc": "2026-12-27T12:00:00Z",
+    "bar_close_utc": "2026-12-27T16:00:00Z",
     "engine": "V4/H75 Top-2% ML Ensemble (FEAT_14D_A)",
     "tau_top2": 0.404824,
     "required_percentile": 98.0,
@@ -114,91 +130,91 @@
     "top_candidates": [
       {
         "rank": 1,
-        "symbol": "DYDXUSDT",
-        "score": 0.332465,
+        "symbol": "XLMUSDT",
+        "score": 0.301677,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.072359,
-        "percentile_180d": 83.37,
+        "gap_to_tau": -0.103147,
+        "percentile_180d": 74.83,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.05384
+        "price": 0.11517
       },
       {
         "rank": 2,
-        "symbol": "XLMUSDT",
-        "score": 0.313307,
+        "symbol": "DYDXUSDT",
+        "score": 0.297968,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.091517,
-        "percentile_180d": 77.93,
+        "gap_to_tau": -0.106856,
+        "percentile_180d": 73.83,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.11603
+        "price": 0.05375
       },
       {
         "rank": 3,
         "symbol": "MANAUSDT",
-        "score": 0.297849,
+        "score": 0.276947,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.106975,
-        "percentile_180d": 73.78,
+        "gap_to_tau": -0.127877,
+        "percentile_180d": 68.55,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.04614
+        "price": 0.04628
       },
       {
         "rank": 4,
         "symbol": "SNXUSDT",
-        "score": 0.28857,
+        "score": 0.261373,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.116254,
-        "percentile_180d": 71.43,
+        "gap_to_tau": -0.143451,
+        "percentile_180d": 64.81,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.1164
+        "price": 0.117
       },
       {
         "rank": 5,
-        "symbol": "1000PEPEUSDT",
-        "score": 0.274866,
+        "symbol": "BNBUSDT",
+        "score": 0.248791,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.129958,
-        "percentile_180d": 68.06,
+        "gap_to_tau": -0.156033,
+        "percentile_180d": 61.96,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.003809
+        "price": 469.75
       },
       {
         "rank": 6,
         "symbol": "ETCUSDT",
-        "score": 0.271885,
+        "score": 0.237878,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.132939,
-        "percentile_180d": 67.35,
+        "gap_to_tau": -0.166946,
+        "percentile_180d": 59.26,
         "triggered": false,
         "side": "SHORT",
-        "price": 4.925
+        "price": 4.916
       },
       {
         "rank": 7,
-        "symbol": "GALAUSDT",
-        "score": 0.268452,
+        "symbol": "1000PEPEUSDT",
+        "score": 0.236333,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.136372,
-        "percentile_180d": 66.59,
+        "gap_to_tau": -0.168491,
+        "percentile_180d": 58.9,
         "triggered": false,
         "side": "SHORT",
-        "price": 0.000855
+        "price": 0.003803
       },
       {
         "rank": 8,
-        "symbol": "BNBUSDT",
-        "score": 0.263321,
+        "symbol": "LTCUSDT",
+        "score": 0.235895,
         "tau_top2": 0.404824,
-        "gap_to_tau": -0.141503,
-        "percentile_180d": 65.3,
+        "gap_to_tau": -0.168929,
+        "percentile_180d": 58.77,
         "triggered": false,
         "side": "SHORT",
-        "price": 470.85
+        "price": 42.7
       }
     ],
     "model_mode": "ml_ensemble",
