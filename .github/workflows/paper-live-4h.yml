@@ -67,9 +67,21 @@ jobs:
             echo "PAPER TRADING reset_state=true: starting cleanly at 346.00 EUR"
           fi
           python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache "${extra_args[@]}"
-          python -c "import json; from pathlib import Path; feed=json.loads(Path('paper_live/paper_live_state.json').read_text()); radar=feed.get('top2_radar') or {}; print('PAPER TRADING ensemble check model_mode=%s is_trained=%s tau_top2=%s' % (radar.get('model_mode'), radar.get('is_trained'), radar.get('tau_top2')));
-          raise SystemExit('V4 ensemble was not trained; refusing silent heuristic fallback') if radar.get('model_mode') != 'ml_ensemble' or radar.get('is_trained') is not True else None;
-          raise SystemExit('Missing paper_live/v4_ensemble.joblib after the 4H step') if not Path('paper_live/v4_ensemble.joblib').exists() else None"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          feed = json.loads(Path("paper_live/paper_live_state.json").read_text())
+          radar = feed.get("top2_radar") or {}
+          print(
+              "PAPER TRADING ensemble check model_mode=%s is_trained=%s tau_top2=%s"
+              % (radar.get("model_mode"), radar.get("is_trained"), radar.get("tau_top2"))
+          )
+          if radar.get("model_mode") != "ml_ensemble" or radar.get("is_trained") is not True:
+              raise SystemExit("V4 ensemble was not trained; refusing silent heuristic fallback")
+          if not Path("paper_live/v4_ensemble.joblib").exists():
+              raise SystemExit("Missing paper_live/v4_ensemble.joblib after the 4H step")
+          PY
 
       - name: Publish paper-live-state only
         run: |
