@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from superfusion.constants import LIVE_CAPITAL_EUR
+from superfusion.constants import LIVE_CAPITAL_EUR, LIVE_PROFILE, STRATEGY_VERSION
 from superfusion.engines.v4_sniper import MODEL_MODE_ML
+from superfusion.universe import UNIVERSE_SIZE
 
 REQUIRED_TOP = (
     "schema_version",
@@ -17,6 +18,16 @@ REQUIRED_TOP = (
     "recent_4h_events",
     "profiles",
     "top2_radar",
+)
+REQUIRED_PROVENANCE = (
+    "strategy_version",
+    "model_mode",
+    "is_trained",
+    "model_version",
+    "trained_until_utc",
+    "tau",
+    "universe_size",
+    "weights",
 )
 REQUIRED_RADAR = (
     "bar_close_utc",
@@ -52,7 +63,10 @@ REQUIRED_PROFILE = (
     "open_positions",
     "closed_trades",
 )
-LIVE_PROFILE_KEYS = (
+LIVE_PROFILE_KEYS = (LIVE_PROFILE,)
+# Legacy SF5 keys remain accepted so dashboards that still look them up keep working
+# when a feed also publishes the V7 champion under those aliases.
+LEGACY_SF5_PROFILE_KEYS = (
     "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
     "SF5_45V4_25Casc_15BC_15VRP_L150",
     "SF5_45H75_25Casc_15BC_15VRP",
@@ -75,20 +89,52 @@ def validate_paper_live_state(payload: dict[str, Any]) -> None:
     for key in LIVE_PROFILE_KEYS:
         if key not in profiles:
             raise ValueError(f"missing profile {key}")
-        block = profiles[key]
-        miss = [k for k in REQUIRED_PROFILE if k not in block]
-        if miss:
-            raise ValueError(f"{key} missing keys: {miss}")
-        if float(block["initial_capital_eur"]) != float(LIVE_CAPITAL_EUR):
-            raise ValueError(f"{key} initial_capital_eur must be {LIVE_CAPITAL_EUR}")
-        if int(block["open_positions_count"]) != len(block.get("open_positions") or []):
-            raise ValueError(f"{key} open_positions_count must match open_positions")
-        if not isinstance(block["equity_curve"], list) or not block["equity_curve"]:
-            raise ValueError(f"{key} equity_curve must be a non-empty list")
-        point = block["equity_curve"][0]
-        if "bar_close_utc" not in point or "equity_eur" not in point:
-            raise ValueError(f"{key} equity_curve points need bar_close_utc and equity_eur")
+        _validate_profile_block(key, profiles[key])
+    for key in LEGACY_SF5_PROFILE_KEYS:
+        if key in profiles:
+            _validate_profile_block(key, profiles[key])
     _validate_top2_radar(payload.get("top2_radar"), payload.get("last_bar_utc"))
+    _validate_provenance(payload)
+
+
+def _validate_profile_block(key: str, block: Any) -> None:
+    if not isinstance(block, dict):
+        raise ValueError(f"{key} must be an object")
+    miss = [k for k in REQUIRED_PROFILE if k not in block]
+    if miss:
+        raise ValueError(f"{key} missing keys: {miss}")
+    if float(block["initial_capital_eur"]) != float(LIVE_CAPITAL_EUR):
+        raise ValueError(f"{key} initial_capital_eur must be {LIVE_CAPITAL_EUR}")
+    if int(block["open_positions_count"]) != len(block.get("open_positions") or []):
+        raise ValueError(f"{key} open_positions_count must match open_positions")
+    if not isinstance(block["equity_curve"], list) or not block["equity_curve"]:
+        raise ValueError(f"{key} equity_curve must be a non-empty list")
+    point = block["equity_curve"][0]
+    if "bar_close_utc" not in point or "equity_eur" not in point:
+        raise ValueError(f"{key} equity_curve points need bar_close_utc and equity_eur")
+
+
+def _validate_provenance(payload: dict[str, Any]) -> None:
+    missing = [k for k in REQUIRED_PROVENANCE if k not in payload]
+    if missing:
+        raise ValueError(f"paper_live_state missing provenance keys: {missing}")
+    if payload["strategy_version"] != STRATEGY_VERSION:
+        raise ValueError(f"strategy_version must be {STRATEGY_VERSION}")
+    if payload["model_mode"] != MODEL_MODE_ML:
+        raise ValueError("model_mode must be ml_ensemble")
+    if payload["is_trained"] is not True:
+        raise ValueError("is_trained must be true")
+    if not payload.get("model_version"):
+        raise ValueError("model_version/hash is required")
+    if int(payload["universe_size"]) != int(UNIVERSE_SIZE):
+        raise ValueError(f"universe_size must be {UNIVERSE_SIZE}")
+    if not _finite_or_none(payload.get("tau")):
+        raise ValueError("tau must be finite or null")
+    weights = payload["weights"]
+    if not isinstance(weights, dict) or not weights:
+        raise ValueError("weights must be a non-empty object")
+    if abs(sum(float(v) for v in weights.values()) - 1.0) > 1e-6:
+        raise ValueError("weights must sum to 1")
 
 
 def _finite_or_none(value: Any) -> bool:

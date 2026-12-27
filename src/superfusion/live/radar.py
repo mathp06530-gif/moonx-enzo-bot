@@ -174,7 +174,7 @@ def compute_live_top2_radar(
     )
     if not predictor.is_trained:
         raise RuntimeError("Live Top-2 radar requires a trained V4 LogReg+Ridge+LightGBM ensemble")
-    ranked = add_causal_top2_thresholds(pred)
+    ranked = add_causal_top2_thresholds(pred, v7_parity=True)
     last_open_ms = int(mkt.times[-1])
     entry_open_ms = last_open_ms + FOUR_H_MS
     past_scores = causal_top2_past_scores(pred, entry_open_ms)

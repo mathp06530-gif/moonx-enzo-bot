@@ -130,6 +130,30 @@ PROFILES: dict[str, Profile] = {
             "Mix asymétrique : 45% V4 à 5,0x, 30% Cascade à 4,5x, 25% VRP à 4,5x."
         ),
     ),
+    "V7_SF8_SplitH75_25_B": Profile(
+        name="V7_SF8_SplitH75_25_B",
+        sleeves=(
+            SleeveSpec("V4", "V4_PAAllW", 0.36, lev_mult=1.50),
+            SleeveSpec("H75", "H75_PAAllW", 0.12, lev_mult=1.50),
+            SleeveSpec("Casc", "Cascade_PAAllW", 0.10, lev_mult=1.50),
+            SleeveSpec("BC", "BasisCarry_7D", 0.06, lev_mult=1.50),
+            SleeveSpec("VRP", "VRP_AltBeta_Short_3x", 0.14, lev_mult=1.50),
+            SleeveSpec("NL", "NewList_FG_2x", 0.10, lev_mult=1.25),
+            SleeveSpec("E4", "E4_Dispersion_RelLiq", 0.04, lev_mult=1.50),
+            SleeveSpec("E1", "E1_PremDisloc_MR", 0.08, lev_mult=1.50),
+        ),
+        lev_mult=1.0,
+        vault_frac=0.0,
+        summary_en=(
+            "Leak-free Super-Fusion V7 champion: 36% V4 + 12% H75 + 10% Cascade + "
+            "6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1, with H75 SL x1.6 "
+            "and NL SL x0.8. PAPER TRADING only."
+        ),
+        summary_fr=(
+            "Champion Super-Fusion V7 sans fuite : 36% V4 + 12% H75 + 10% Cascade + "
+            "6% BasisCarry + 14% VRP + 10% NewList + 4% E4 + 8% E1."
+        ),
+    ),
     "SF5_45H75_25Casc_15BC_15VRP": Profile(
         name="SF5_45H75_25Casc_15BC_15VRP",
         sleeves=(
@@ -156,11 +180,44 @@ ENGINE_BASE_L_CAP = {
     "V4_PAAllW": 5.0,
     "V4_HedgeBTC50": 5.0,
     "V4_HedgeBTC75": 5.0,
+    "H75_PAAllW": 5.0,
     "Cascade_PAAllW": 3.0,
     "BasisCarry_7D": 3.0,
     "VRP_AltBeta_Short_3x": 3.0,
+    "NewList_FG_2x": 2.0,
+    "E4_Dispersion_RelLiq": 2.5,
+    "E1_PremDisloc_MR": 2.5,
     "AllWeather": 1.0,
 }
+
+
+def v7_champion_weights(*, e4_weight: float | None = None) -> dict[str, float]:
+    """Return V7 champion weights. E4 can be set to 0 and redistributed cleanly."""
+    from superfusion.constants import V7_E4_WEIGHT
+
+    weights = {
+        "V4": 0.36,
+        "H75": 0.12,
+        "Casc": 0.10,
+        "BC": 0.06,
+        "VRP": 0.14,
+        "NL": 0.10,
+        "E4": float(V7_E4_WEIGHT if e4_weight is None else e4_weight),
+        "E1": 0.08,
+    }
+    if weights["E4"] < 0.0:
+        raise ValueError("E4 weight cannot be negative")
+    if abs(weights["E4"] - 0.04) > 1e-12:
+        residual = 0.04 - weights["E4"]
+        others = [k for k in weights if k != "E4"]
+        base = sum(weights[k] for k in others)
+        for key in others:
+            weights[key] += residual * (weights[key] / base)
+    total = sum(weights.values())
+    if abs(total - 1.0) > 1e-9:
+        raise ValueError(f"V7 weights must sum to 1, got {total}")
+    return weights
+
 
 
 def resolve_sleeve_l_cap(spec: SleeveSpec, profile_lev_mult: float) -> float:

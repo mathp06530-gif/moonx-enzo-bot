@@ -169,15 +169,15 @@ def test_format_top2_radar_summary_includes_top5():
 def test_live_runner_emits_and_preserves_top2_radar(tmp_path: Path):
     cache = tmp_path / "cache"
     state = tmp_path / "state"
-    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
-    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    write_fixtures(cache, symbols=UNIVERSE_40, n_bars=240)
+    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed1)
     radar1 = feed1["top2_radar"]
     assert radar1["bar_close_utc"] == feed1["last_bar_utc"]
     assert radar1["engine"] == TOP2_RADAR_ENGINE
     assert radar1["model_mode"] == "ml_ensemble"
     assert radar1["is_trained"] is True
-    assert radar1["universe_scored"] == 16
+    assert radar1["universe_scored"] == 40
     assert len(radar1["top_candidates"]) == 8
     scores = [c["score"] for c in radar1["top_candidates"]]
     assert scores == sorted(scores, reverse=True)
@@ -185,7 +185,7 @@ def test_live_runner_emits_and_preserves_top2_radar(tmp_path: Path):
     assert "NaN" not in dumped
     assert "Infinity" not in dumped
 
-    mkt = load_market_data(cache, symbols=list(UNIVERSE_40[:16]), fixture_mode=True, refresh=False)
+    mkt = load_market_data(cache, symbols=list(UNIVERSE_40), fixture_mode=True, refresh=False)
     live = compute_live_top2_radar(mkt, bar_close_utc=feed1["last_bar_utc"], cache_dir=cache)
     # Live radar must match the cached ensemble path used by the runner.
     assert live["tau_top2"] == radar1["tau_top2"]
@@ -198,7 +198,7 @@ def test_live_runner_emits_and_preserves_top2_radar(tmp_path: Path):
     feed1["top2_radar"] = preserved
     feed_path.write_text(json.dumps(feed1, indent=2), encoding="utf-8")
 
-    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed2)
     assert feed2["last_bar_utc"] == feed1["last_bar_utc"]
     assert feed2["top2_radar"] == preserved
