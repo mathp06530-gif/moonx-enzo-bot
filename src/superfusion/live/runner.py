@@ -29,7 +29,12 @@ from superfusion.paper.metrics import max_drawdown, summarize_paper_state
 from superfusion.paper.portfolio import build_portfolio_from_config
 from superfusion.profiles import get_profile, v7_champion_weights
 from superfusion.safety import assert_paper_only
-from superfusion.universe import UNIVERSE_40, UNIVERSE_SIZE, assert_v7_universe
+from superfusion.universe import (
+    V7_ACTIVE_UNIVERSE,
+    V7_ACTIVE_UNIVERSE_SIZE,
+    V7_DELISTED_SYMBOLS,
+    assert_v7_universe,
+)
 
 LIVE_PROFILES = LIVE_PROFILE_KEYS
 LIVE_CAPITAL = LIVE_CAPITAL_EUR
@@ -297,7 +302,7 @@ def run_paper_live_step(
             )
 
     created = _utc_now() if reset_state or not prior.get("created_utc") else prior.get("created_utc")
-    requested = list(symbols) if symbols is not None else list(UNIVERSE_40)
+    requested = list(symbols) if symbols is not None else list(V7_ACTIVE_UNIVERSE)
     mkt = load_market_data(
         cache_dir,
         symbols=requested,
@@ -306,8 +311,20 @@ def run_paper_live_step(
     )
     if symbols is None and not fixture_mode:
         assert_v7_universe(mkt.symbols)
-        if mkt.n_s != UNIVERSE_SIZE:
-            raise RuntimeError(f"PAPER TRADING live runner requires universe_size={UNIVERSE_SIZE}")
+        if mkt.n_s < V7_ACTIVE_UNIVERSE_SIZE:
+            raise RuntimeError(
+                f"PAPER TRADING live runner requires universe_size={V7_ACTIVE_UNIVERSE_SIZE}"
+            )
+        last_close = mkt.close[-1]
+        empty = [
+            sym
+            for i, sym in enumerate(mkt.symbols)
+            if sym in set(V7_ACTIVE_UNIVERSE) and not np.isfinite(last_close[i])
+        ]
+        if empty:
+            raise RuntimeError(
+                "PAPER TRADING V7 active symbols missing real non-empty bars: " + ",".join(empty)
+            )
     last_open_ms = int(mkt.times[-1])
     last_bar_utc = _iso_from_open_ms(last_open_ms)
 
@@ -401,7 +418,8 @@ def run_paper_live_step(
         "model_version": _model_hash(model_path),
         "trained_until_utc": _trained_until_utc(model_path) or top2_radar.get("model_cutoff_utc"),
         "tau": top2_radar.get("tau_top2"),
-        "universe_size": UNIVERSE_SIZE,
+        "universe_size": V7_ACTIVE_UNIVERSE_SIZE,
+        "delisted_symbols": sorted(V7_DELISTED_SYMBOLS),
         "paper_only": True,
         "weights": weights,
         "sl_multipliers": {"H75": H75_SL_SCALE, "NL": NL_SL_SCALE},

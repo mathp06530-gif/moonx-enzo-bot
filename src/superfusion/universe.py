@@ -49,6 +49,12 @@ UNIVERSE_40: tuple[str, ...] = (
 BTC_SYMBOL = "BTCUSDT"
 UNIVERSE_SIZE = 40
 
+# Binance USD-M perpetuals that are SETTLING after the FTM->S and MKR->SKY migrations.
+# Live paper trading keeps the original V7 tickers and does not substitute SUSDT/SKYUSDT.
+V7_DELISTED_SYMBOLS = frozenset({"FTMUSDT", "MKRUSDT"})
+V7_ACTIVE_UNIVERSE: tuple[str, ...] = tuple(sym for sym in UNIVERSE_40 if sym not in V7_DELISTED_SYMBOLS)
+V7_ACTIVE_UNIVERSE_SIZE = len(V7_ACTIVE_UNIVERSE)
+
 
 def symbol_index(symbols: list[str] | tuple[str, ...] | None = None) -> dict[str, int]:
     names = list(symbols) if symbols is not None else list(UNIVERSE_40)
@@ -56,13 +62,21 @@ def symbol_index(symbols: list[str] | tuple[str, ...] | None = None) -> dict[str
 
 
 def assert_v7_universe(symbols: list[str] | tuple[str, ...]) -> None:
+    """Require every active V7 symbol. Delisted V7 names may be absent."""
     got = tuple(symbols)
-    if got != UNIVERSE_40 and set(got) != set(UNIVERSE_40):
-        missing = [s for s in UNIVERSE_40 if s not in set(got)]
-        extra = [s for s in got if s not in set(UNIVERSE_40)]
+    got_set = set(got)
+    allowed = set(V7_ACTIVE_UNIVERSE) | set(V7_DELISTED_SYMBOLS)
+    missing = [s for s in V7_ACTIVE_UNIVERSE if s not in got_set]
+    extra = [s for s in got if s not in allowed]
+    if missing or extra:
         raise RuntimeError(
             "PAPER TRADING V7 universe mismatch: "
-            f"loaded={len(got)} expected={UNIVERSE_SIZE} missing={missing} extra={extra}"
+            f"loaded={len(got)} expected={V7_ACTIVE_UNIVERSE_SIZE} missing={missing} extra={extra}"
         )
-    if len(got) != UNIVERSE_SIZE:
-        raise RuntimeError(f"PAPER TRADING V7 universe_size must be {UNIVERSE_SIZE}, got {len(got)}")
+    active_loaded = [s for s in got if s in set(V7_ACTIVE_UNIVERSE)]
+    if len(active_loaded) != V7_ACTIVE_UNIVERSE_SIZE:
+        raise RuntimeError(
+            f"PAPER TRADING V7 universe_size must be {V7_ACTIVE_UNIVERSE_SIZE}, got {len(active_loaded)}"
+        )
+    if len(got) != len(got_set):
+        raise RuntimeError("PAPER TRADING V7 universe contains duplicate symbols")
