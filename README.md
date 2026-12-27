@@ -51,14 +51,14 @@ Run a few minutes after each 4H close (00:05, 04:05, 08:05, 12:05, 16:05, 20:05 
 
 ### GitHub Actions 4H live paper runner
 
-`.github/workflows/paper-live-4h.yml` runs at minute 5 of every 4H UTC close and on `workflow_dispatch`. It needs no secrets, restores `data/cache` from the previous run, fetches only newly closed public bars with geo-resilient fallbacks (Binance FAPI, Gate.io, OKX, KuCoin, Deribit DVOL), steps the three SF5 profiles from `346.00 €`, and publishes `state.json`, `paper_live_state.json`, and the trained `v4_ensemble.joblib` to the `paper-live-state` branch only. The first run after a cache miss still downloads full history. After each closed 4H bar the runner causally trains or reloads the V4 `LogReg + Ridge + LightGBM` ensemble, writes a `top2_radar` block (`model_mode=ml_ensemble`, `is_trained=true`, live `conf` scores, 180-day `tau_top2`, and the Top 8 candidates) into `paper_live_state.json`, and prints a Top 5 summary to the Actions log. A silent 7D BTC-residual fallback is refused.
+`.github/workflows/paper-live-4h.yml` runs at minute 5 of every 4H UTC close and on `workflow_dispatch`. It needs no secrets, restores `data/cache` from the previous run, fetches only newly closed public bars with geo-resilient fallbacks (Binance FAPI, Gate.io, OKX, KuCoin, Deribit DVOL), steps the leak-free **V7 champion** `V7_SF8_SplitH75_25_B` from `346.00 €` on the exact 40 V7 pairs, and publishes `state.json`, `paper_live_state.json`, and the trained `v4_ensemble.joblib` to the `paper-live-state` branch only. Champion weights are V4 36% / H75 12% / Cascade 10% / BasisCarry 6% / VRP 14% / NewList 10% / E4 4% / E1 8%, with `H75 SL ×1.6` and `NL SL ×0.8`. E4 stays configurable through `v7_champion_weights(e4_weight=...)`; setting it to 0 redistributes the 4% across the other sleeves. Causality is leak-free: features through `t-1`, entry at `t` open, `qvol_lag1` liquidity, `PA_lag1` idle cash, and `0.14%` round-trip fees. After each closed 4H bar the runner causally trains or reloads the purged walk-forward V4 `LogReg + Ridge + LightGBM` ensemble (`-14d -4h` / 85-bar purge, 90-day reuse), writes provenance (`strategy_version`, `model_mode=ml_ensemble`, `is_trained=true`, `model_version`, `trained_until_utc`, `tau`, `universe_size=40`, `paper_only=true`, exact weights) plus the existing `top2_radar` block, and prints a Top 5 summary. A silent heuristic fallback is refused.
 
 ```bash
 python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache
 python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache --reset-state
 ```
 
-`workflow_dispatch` accepts `reset_state=true` to wipe prior paper-live state and start all three profiles cleanly at `346.00 €`.
+`workflow_dispatch` accepts `reset_state=true` to wipe prior paper-live state and start the V7 champion cleanly at `346.00 €`. After this upgrade lands on `main`, run that reset once so the old SF5 books are not mixed with V7.
 
 Scheduled workflows start after this workflow is on the default branch.
 

@@ -1,7 +1,8 @@
-"""Idempotent 4H PAPER TRADING runner for the three live SF5 profiles."""
+"""Idempotent 4H PAPER TRADING runner for the leak-free V7 champion."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,16 +11,25 @@ from typing import Any
 import numpy as np
 
 from superfusion.config import AppConfig
-from superfusion.constants import FOUR_H_MS, LIVE_CAPITAL_EUR, PAPER_ONLY, PAPER_TRADING_LABEL
+from superfusion.constants import (
+    FOUR_H_MS,
+    H75_SL_SCALE,
+    LIVE_CAPITAL_EUR,
+    LIVE_PROFILE,
+    NL_SL_SCALE,
+    PAPER_ONLY,
+    PAPER_TRADING_LABEL,
+    STRATEGY_VERSION,
+)
 from superfusion.data.market import load_market_data
-from superfusion.engines.v4_sniper import MODEL_MODE_ML, STABLE_ENSEMBLE_NAME
+from superfusion.engines.v4_sniper import MODEL_MODE_ML, STABLE_ENSEMBLE_NAME, V4Predictor
 from superfusion.live.radar import compute_live_top2_radar, json_safe, preserve_top2_radar
-from superfusion.live.schema import LIVE_PROFILE_KEYS, validate_paper_live_state
+from superfusion.live.schema import LEGACY_SF5_PROFILE_KEYS, LIVE_PROFILE_KEYS, validate_paper_live_state
 from superfusion.paper.metrics import max_drawdown, summarize_paper_state
 from superfusion.paper.portfolio import build_portfolio_from_config
-from superfusion.profiles import get_profile
+from superfusion.profiles import get_profile, v7_champion_weights
 from superfusion.safety import assert_paper_only
-from superfusion.universe import UNIVERSE_40
+from superfusion.universe import UNIVERSE_40, UNIVERSE_SIZE, assert_v7_universe
 
 LIVE_PROFILES = LIVE_PROFILE_KEYS
 LIVE_CAPITAL = LIVE_CAPITAL_EUR
@@ -198,6 +208,21 @@ def _cfg_for(profile: str, cache_dir: Path, fixture_mode: bool, model_path: Path
     return cfg
 
 
+def _model_hash(path: Path) -> str:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return digest[:16]
+
+
+def _trained_until_utc(model_path: Path) -> str | None:
+    predictor = V4Predictor()
+    predictor.load_model(model_path)
+    if predictor.cutoff_ms is None:
+        return None
+    return datetime.fromtimestamp(int(predictor.cutoff_ms) / 1000.0, tz=UTC).replace(microsecond=0).isoformat().replace(
+        "+00:00", "Z"
+    )
+
+
 def _load_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
@@ -232,7 +257,7 @@ def run_paper_live_step(
     symbols: tuple[str, ...] | None = None,
     reset_state: bool = False,
 ) -> dict[str, Any]:
-    """Run one idempotent PAPER TRADING step for the three live SF5 profiles."""
+    """Run one idempotent PAPER TRADING step for the V7 champion profile."""
     assert_paper_only()
     if PAPER_ONLY is not True:
         raise RuntimeError("PAPER_ONLY lock failed")
@@ -258,14 +283,31 @@ def run_paper_live_step(
     if not reset_state:
         _assert_live_capital(prior, prior_feed)
     prior_events = [] if reset_state else list(prior_feed.get("recent_4h_events") or prior.get("recent_4h_events") or [])
+    prior_profiles = prior.get("profiles") or {}
+    if not reset_state and prior_profiles:
+        if LIVE_PROFILE not in prior_profiles:
+            raise RuntimeError(
+                "Live state is still on the old SF5 profiles. Re-run with --reset-state "
+                "to start the V7 champion cleanly at 346.00 EUR."
+            )
+        if prior.get("strategy_version") not in {None, STRATEGY_VERSION}:
+            raise RuntimeError(
+                f"Live state strategy_version={prior.get('strategy_version')} does not match "
+                f"{STRATEGY_VERSION}. Re-run with --reset-state."
+            )
 
     created = _utc_now() if reset_state or not prior.get("created_utc") else prior.get("created_utc")
+    requested = list(symbols) if symbols is not None else list(UNIVERSE_40)
     mkt = load_market_data(
         cache_dir,
-        symbols=list(symbols) if symbols is not None else list(UNIVERSE_40),
+        symbols=requested,
         fixture_mode=fixture_mode,
         refresh=not fixture_mode,
     )
+    if symbols is None and not fixture_mode:
+        assert_v7_universe(mkt.symbols)
+        if mkt.n_s != UNIVERSE_SIZE:
+            raise RuntimeError(f"PAPER TRADING live runner requires universe_size={UNIVERSE_SIZE}")
     last_open_ms = int(mkt.times[-1])
     last_bar_utc = _iso_from_open_ms(last_open_ms)
 
@@ -280,6 +322,15 @@ def run_paper_live_step(
         prev = prior_profiles.get(name)
         before_trades = 0
         if prev:
+            if prev.get("profile") not in {None, name, LIVE_PROFILE}:
+                raise RuntimeError(
+                    f"Live state profile {prev.get('profile')} is not {LIVE_PROFILE}. "
+                    "Re-run with --reset-state after the V7 upgrade."
+                )
+            if prev.get("profile") and prev.get("profile") != name:
+                raise RuntimeError(
+                    f"Live state still holds {prev.get('profile')}; re-run with --reset-state for V7."
+                )
             port.load_state(prev)
             before_trades = len(prev.get("closed_trades") or [])
             # Idempotent: already processed this closed bar.
@@ -342,6 +393,27 @@ def run_paper_live_step(
     if not model_path.exists():
         raise RuntimeError(f"Trained V4 ensemble artifact missing at {model_path}")
 
+    weights = v7_champion_weights()
+    provenance = {
+        "strategy_version": STRATEGY_VERSION,
+        "model_mode": MODEL_MODE_ML,
+        "is_trained": True,
+        "model_version": _model_hash(model_path),
+        "trained_until_utc": _trained_until_utc(model_path) or top2_radar.get("model_cutoff_utc"),
+        "tau": top2_radar.get("tau_top2"),
+        "universe_size": UNIVERSE_SIZE,
+        "paper_only": True,
+        "weights": weights,
+        "sl_multipliers": {"H75": H75_SL_SCALE, "NL": NL_SL_SCALE},
+        "e4_weight_configurable": True,
+        "leakfree": "PA_lag1 + qvol_lag1",
+    }
+    exported = export_profile(profile_states[LIVE_PROFILE])
+    feed_profiles = {LIVE_PROFILE: exported}
+    for alias in LEGACY_SF5_PROFILE_KEYS:
+        # Keep the previous dashboard keys pointed at the V7 champion book.
+        feed_profiles[alias] = dict(exported)
+
     state_payload = {
         "mode": PAPER_TRADING_LABEL,
         "paper_only": True,
@@ -352,6 +424,7 @@ def run_paper_live_step(
         "profiles": profile_states,
         "recent_4h_events": recent_events,
         "top2_radar": top2_radar,
+        **provenance,
     }
     feed = {
         "schema_version": 1,
@@ -361,7 +434,8 @@ def run_paper_live_step(
         "created_utc": created,
         "recent_4h_events": recent_events,
         "top2_radar": top2_radar,
-        "profiles": {name: export_profile(profile_states[name]) for name in LIVE_PROFILES},
+        "profiles": feed_profiles,
+        **provenance,
     }
     validate_paper_live_state(feed)
     _atomic_write(state_path, state_payload)

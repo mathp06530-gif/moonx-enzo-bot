@@ -10,6 +10,7 @@ from superfusion.constants import MIN_ADV_USD, VRP_HOLD_BARS, VRP_MAX_SLOTS, VRP
 from superfusion.data.market import MarketData
 from superfusion.engines.vrp_altbeta import vrp_short_candidates
 from superfusion.paper.impact import calc_impact_leg, capacity_cap_eur
+from superfusion.paper.leakfree import causal_conv_mult, qvol_lag1
 from superfusion.paper.risk import check_stop_and_liq, resolve_vrp_sl_lev, time_exit_pnl
 from superfusion.safety import assert_paper_only
 
@@ -33,6 +34,9 @@ class VRPSleeve:
         bar_cap_frac: float,
         min_adv_usd: float = MIN_ADV_USD,
         aw_default: float = 0.0,
+        conv_mode: bool = False,
+        be_mode: bool = False,
+        use_qvol_lag1: bool = False,
     ) -> None:
         assert_paper_only()
         self.name = name
@@ -50,6 +54,10 @@ class VRPSleeve:
         self.max_slots = VRP_MAX_SLOTS
         self.slot_alloc = VRP_SLOT_ALLOC
         self.hold_bars = VRP_HOLD_BARS
+        self.conv_mode = bool(conv_mode)
+        self.be_mode = bool(be_mode)
+        self.seen_scores: list[float] = []
+        self.qvol = qvol_lag1(mkt) if use_qvol_lag1 else mkt.qvol
         self.free_cash = float(initial_capital)
         self.open_trades: list[dict[str, Any]] = []
         self.closed_trades: list[dict[str, Any]] = []
@@ -64,7 +72,7 @@ class VRPSleeve:
     def _impact(self, notional: float, ti: int, si: int, atr: float) -> float:
         if not self.use_real_liq:
             return 0.0
-        return calc_impact_leg(notional, self.mkt.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
+        return calc_impact_leg(notional, self.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
 
     def _open_mtm(self, ti: int, use_open: bool) -> float:
         prices = self.mkt.open if use_open else self.mkt.close
@@ -117,7 +125,16 @@ class VRPSleeve:
                     else 0.03
                 )
                 sl_pct, sl2, lev, lev2 = resolve_vrp_sl_lev(self.l_cap, atr_p, btc_atr)
-                target_margin = min(self.slot_alloc * active_mtm_open, self.free_cash)
+                v14 = float(self.vrp["vrp_14d"][sig_ti]) if "vrp_14d" in self.vrp else 0.0
+                beta = (
+                    float(self.vrp["beta_30d"][sig_ti, si])
+                    if "beta_30d" in self.vrp and np.isfinite(self.vrp["beta_30d"][sig_ti, si])
+                    else 1.0
+                )
+                score = (v14 if np.isfinite(v14) else 0.0) * max(beta, 0.1)
+                conv_m = causal_conv_mult(self.seen_scores, score) if self.conv_mode else 1.0
+                target_margin = min(min(0.65, self.slot_alloc * conv_m) * active_mtm_open, self.free_cash)
+                self.seen_scores.append(score)
                 if target_margin < 0.01:
                     break
                 m1 = m2 = 0.5 * target_margin
@@ -125,11 +142,14 @@ class VRPSleeve:
                 n2 = m2 * lev2
                 if self.use_real_liq:
                     cap1 = capacity_cap_eur(
-                        self.mkt.adv30[sig_ti, si], self.mkt.qvol[ti, si], self.adv_cap_frac, self.bar_cap_frac
+                        self.mkt.adv30[sig_ti, si],
+                        self.qvol[ti, si],
+                        self.adv_cap_frac,
+                        self.bar_cap_frac,
                     )
                     cap2 = capacity_cap_eur(
                         self.mkt.adv30[sig_ti, self.btc_si],
-                        self.mkt.qvol[ti, self.btc_si],
+                        self.qvol[ti, self.btc_si],
                         self.adv_cap_frac,
                         self.bar_cap_frac,
                     )
@@ -311,6 +331,11 @@ class VRPSleeve:
                     }
                 )
             else:
+                if self.be_mode:
+                    fav1 = tr["dir"] * (c1 / tr["entry_px"] - 1.0)
+                    tr["best_fav"] = max(float(tr.get("best_fav") or 0.0), fav1)
+                    if tr["best_fav"] >= 2.0 * tr["atr_pct"]:
+                        tr["stop_px1"] = min(tr["stop_px1"], tr["entry_px"] * 1.004)
                 still_open.append(tr)
         self.open_trades = still_open
         if (is_day_close or is_last_bar) and self.pa_map is not None and self.free_cash > 0.0:
@@ -323,6 +348,7 @@ class VRPSleeve:
             "open_trades": self.open_trades,
             "n_adv_capped": self.n_adv_capped,
             "total_impact_cost": self.total_impact_cost,
+            "seen_scores": self.seen_scores[-500:],
         }
 
     def load_state(self, state: dict[str, Any]) -> None:
@@ -330,3 +356,4 @@ class VRPSleeve:
         self.open_trades = list(state.get("open_trades", []))
         self.n_adv_capped = int(state.get("n_adv_capped", 0))
         self.total_impact_cost = float(state.get("total_impact_cost", 0.0))
+        self.seen_scores = list(state.get("seen_scores") or [])

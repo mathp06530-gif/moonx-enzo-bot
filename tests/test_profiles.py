@@ -10,6 +10,7 @@ def test_verified_profiles_exist_and_weights_sum_to_one():
         "SF5_45V4_25Casc_15BC_15VRP_L150",
         "SF5_Asym_V4_5x_Casc_45x_VRP_45x",
         "SF5_45H75_25Casc_15BC_15VRP",
+        "V7_SF8_SplitH75_25_B",
     }
     assert set(PROFILES) == expected
     for name in expected:

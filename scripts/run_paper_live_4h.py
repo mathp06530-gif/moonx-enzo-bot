@@ -25,7 +25,7 @@ def main() -> int:
     parser.add_argument(
         "--reset-state",
         action="store_true",
-        help="Ignore prior paper-live state and start all 3 profiles cleanly at the configured live capital.",
+        help="Ignore prior paper-live state and start the V7 champion cleanly at the configured live capital.",
     )
     args = parser.parse_args()
     print(f"{PAPER_TRADING_LABEL} | PAPER_ONLY={PAPER_ONLY} | reset_state={args.reset_state}")

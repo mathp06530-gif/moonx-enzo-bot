@@ -33,6 +33,7 @@ class MarketData:
     dvol_vals: np.ndarray
     sym_to_idx: dict[str, int]
     taker_buy_qvol: np.ndarray | None = None
+    qvol_lag1: np.ndarray | None = None
 
     @property
     def n_t(self) -> int:
@@ -124,6 +125,9 @@ def build_market_from_frames(
     oi = _pivot(frames.get("metrics_4h", pd.DataFrame()), times, symbols, "sum_open_interest")
     fund = _funding_on_4h(frames.get("funding", pd.DataFrame()), times, symbols)
     adv30, sigma4h = _adv_and_sigma(close, qvol, times)
+    qvol_lag1 = np.full_like(qvol, np.nan)
+    if len(times) > 1:
+        qvol_lag1[1:] = qvol[:-1]
     dvol = frames.get("dvol", pd.DataFrame(columns=["open_time", "btc_dvol_close"]))
     if dvol is None or dvol.empty:
         dvol_times = np.array([], dtype=np.int64)
@@ -149,6 +153,7 @@ def build_market_from_frames(
         dvol_vals=dvol_vals,
         sym_to_idx=symbol_index(symbols),
         taker_buy_qvol=taker_buy_qvol,
+        qvol_lag1=qvol_lag1,
     )
 
 
@@ -176,7 +181,7 @@ def load_market_data(
     if fixture_mode:
         cache = ParquetCache(cache_dir)
         if cache.load("klines_4h") is None:
-            write_fixtures(cache_dir, symbols=tuple(symbols) if len(symbols) < 40 else UNIVERSE_40[:16])
+            write_fixtures(cache_dir, symbols=tuple(symbols) if symbols else UNIVERSE_40)
         frames = load_cached_frames(cache_dir)
         used = [s for s in symbols if s in set(frames["klines_4h"]["symbol"])]
         if not used:

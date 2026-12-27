@@ -15,10 +15,10 @@ def test_paper_only_lock_for_live_runner():
 def test_live_runner_schema_and_idempotency(tmp_path: Path):
     cache = tmp_path / "cache"
     state = tmp_path / "state"
-    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
-    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    write_fixtures(cache, symbols=UNIVERSE_40, n_bars=240)
+    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed1)
-    assert set(feed1["profiles"]) == set(LIVE_PROFILES)
+    assert set(LIVE_PROFILES).issubset(set(feed1["profiles"]))
     assert feed1["top2_radar"]["model_mode"] == "ml_ensemble"
     assert feed1["top2_radar"]["is_trained"] is True
     for name in LIVE_PROFILES:
@@ -27,7 +27,7 @@ def test_live_runner_schema_and_idempotency(tmp_path: Path):
     last_bars = {k: v["last_bar_ms"] for k, v in first_state["profiles"].items()}
     balances = {k: feed1["profiles"][k]["current_balance_eur"] for k in LIVE_PROFILES}
 
-    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed2)
     second_state = json.loads((state / "state.json").read_text(encoding="utf-8"))
     assert {k: v["last_bar_ms"] for k, v in second_state["profiles"].items()} == last_bars
@@ -40,8 +40,8 @@ def test_live_runner_schema_and_idempotency(tmp_path: Path):
 def test_same_bar_rerun_preserves_recent_4h_events(tmp_path: Path):
     cache = tmp_path / "cache"
     state = tmp_path / "state"
-    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
-    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    write_fixtures(cache, symbols=UNIVERSE_40, n_bars=240)
+    feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     feed_path = state / "paper_live_state.json"
     seeded = list(feed1.get("recent_4h_events") or [])
     if not seeded:
@@ -61,7 +61,7 @@ def test_same_bar_rerun_preserves_recent_4h_events(tmp_path: Path):
         state_payload["recent_4h_events"] = seeded
         (state / "state.json").write_text(json.dumps(state_payload, indent=2), encoding="utf-8")
 
-    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    feed2 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed2)
     assert feed2["recent_4h_events"] == seeded
     assert feed2["last_bar_utc"] == feed1["last_bar_utc"]
@@ -70,8 +70,8 @@ def test_same_bar_rerun_preserves_recent_4h_events(tmp_path: Path):
 def test_enriched_open_positions_and_counts(tmp_path: Path):
     cache = tmp_path / "cache"
     state = tmp_path / "state"
-    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
-    feed = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    write_fixtures(cache, symbols=UNIVERSE_40, n_bars=240)
+    feed = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     validate_paper_live_state(feed)
     saw_position = False
     for name in LIVE_PROFILES:
@@ -110,8 +110,8 @@ def test_enriched_open_positions_and_counts(tmp_path: Path):
 def test_reset_state_starts_clean_at_live_capital(tmp_path: Path):
     cache = tmp_path / "cache"
     state = tmp_path / "state"
-    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
-    run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    write_fixtures(cache, symbols=UNIVERSE_40, n_bars=240)
+    run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40)
     dirty = json.loads((state / "state.json").read_text(encoding="utf-8"))
     for block in dirty["profiles"].values():
         block["initial_capital"] = 246.0
@@ -124,7 +124,7 @@ def test_reset_state_starts_clean_at_live_capital(tmp_path: Path):
         block["total_trades"] = 1
     (state / "paper_live_state.json").write_text(json.dumps(feed_dirty), encoding="utf-8")
 
-    feed = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16], reset_state=True)
+    feed = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40, reset_state=True)
     validate_paper_live_state(feed)
     assert isinstance(feed["created_utc"], str) and feed["created_utc"]
     assert feed["top2_radar"]["model_mode"] == "ml_ensemble"

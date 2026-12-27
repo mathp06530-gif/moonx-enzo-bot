@@ -12,7 +12,7 @@ from superfusion.constants import DAY_MS, FOUR_H_MS, MIN_ADV_USD
 from superfusion.data.market import MarketData
 from superfusion.engines.features import FEAT_14D_A, PURGE_BARS, build_feature_frame, build_regime_frame
 
-RETRAIN_EVERY_MS = 7 * DAY_MS
+RETRAIN_EVERY_MS = 90 * DAY_MS
 MIN_TRAIN_ROWS = 200
 ENSEMBLE_CACHE_PREFIX = "v4_ensemble_"
 STABLE_ENSEMBLE_NAME = "v4_ensemble.joblib"
@@ -284,6 +284,7 @@ def load_or_train_ensemble(
     model_path: str | Path | None = None,
     train_if_missing: bool = True,
     persist_paths: list[str | Path] | None = None,
+    strict: bool = True,
 ) -> V4Predictor:
     predictor = V4Predictor()
     cutoff = training_cutoff_ms(features)
@@ -291,7 +292,17 @@ def load_or_train_ensemble(
     if model_path:
         model_file = Path(model_path)
         if model_file.exists() and model_file.suffix in {".joblib", ".pkl"}:
+            try:
+                probe = V4Predictor()
+                probe.load_model(model_file)
+            except Exception as exc:
+                if strict:
+                    raise RuntimeError(
+                        f"V4 ensemble artifact is missing, corrupt, or unreadable: {model_file}"
+                    ) from exc
             candidates.append(model_file)
+        elif model_file.exists() and strict and model_file.suffix not in {".joblib", ".pkl", ".txt"}:
+            raise RuntimeError(f"V4 ensemble artifact has an unsupported suffix: {model_file}")
     if cache_dir is not None:
         reusable = find_reusable_cache(cache_dir, cutoff)
         if reusable is not None:
@@ -341,7 +352,11 @@ def load_or_train_ensemble(
                 if missing:
                     _persist_ensemble(predictor, missing)
                 return predictor
-        except Exception:
+        except Exception as exc:
+            if strict and model_path and Path(path) == Path(model_path):
+                raise RuntimeError(
+                    f"V4 ensemble artifact is corrupt or stale-unreadable: {path}"
+                ) from exc
             predictor = V4Predictor()
             continue
     if train_if_missing:
@@ -361,10 +376,15 @@ def load_or_train_ensemble(
         raise RuntimeError(
             "V4 LogReg+Ridge+LightGBM ensemble is not trained; live scoring cannot continue"
         )
+    if predictor.cutoff_ms is not None and int(predictor.cutoff_ms) > int(cutoff):
+        raise RuntimeError(
+            "V4 ensemble artifact is stale/leaky: "
+            f"cutoff_ms={predictor.cutoff_ms} is after causal training cutoff {cutoff}"
+        )
     return predictor
 
 
-def add_causal_top2_thresholds(pred_df: pd.DataFrame) -> pd.DataFrame:
+def add_causal_top2_thresholds(pred_df: pd.DataFrame, *, v7_parity: bool = False) -> pd.DataFrame:
     unique_ts = np.sort(pred_df["entry_open_ms"].unique())
     past_buf: list[tuple[int, np.ndarray]] = []
     tau_map: dict[int, float] = {}
@@ -380,6 +400,10 @@ def add_causal_top2_thresholds(pred_df: pd.DataFrame) -> pd.DataFrame:
     df = pred_df.copy()
     df["tau_top2"] = df["entry_open_ms"].map(tau_map)
     df["daily_conf_rank"] = df.groupby("entry_open_ms")["conf"].rank(ascending=False, method="first")
+    if v7_parity:
+        # Backtest rule: trade only when conf clears the causal 180-day tau. No warmup fills.
+        df["pass_top2"] = df["conf"] >= df["tau_top2"]
+        return df
     df["pass_top2"] = (df["conf"] >= df["tau_top2"]) & (df["daily_conf_rank"] <= 2)
     # If the causal threshold is still warming up, keep daily Top-2 so paper trading can start.
     warm = df["tau_top2"] == float("inf")
@@ -415,8 +439,9 @@ def build_v4_signals(
     features: pd.DataFrame,
     mkt: MarketData,
     min_adv_usd: float = MIN_ADV_USD,
+    v7_parity: bool = False,
 ) -> dict[int, list[tuple]]:
-    pred = add_causal_top2_thresholds(pred_df)
+    pred = add_causal_top2_thresholds(pred_df, v7_parity=v7_parity)
     feat = features.copy()
     feat["entry_open_ms"] = feat["open_time"].astype(np.int64) + FOUR_H_MS
     feat_cols = ["entry_open_ms", "symbol", "atr14_pct", "adv_30d"]
@@ -532,7 +557,7 @@ def fit_v4_predictions(
             train_if_missing=train_if_missing,
             persist_paths=persist_paths,
         )
-        pred = predictor.predict_frame(features)
+        pred = predictor.predict_frame(features, allow_fallback=False)
         if not predictor.is_trained:
             raise RuntimeError("V4 ensemble scoring finished without a trained model")
     return pred, features, regime, predictor

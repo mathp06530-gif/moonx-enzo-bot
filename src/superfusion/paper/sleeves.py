@@ -23,6 +23,7 @@ from superfusion.data.market import MarketData
 from superfusion.engines.basis_carry import basis_target_weights, dvol_gate_ok
 from superfusion.engines.cascade import cascade_candidates
 from superfusion.paper.impact import calc_impact_leg, capacity_cap_eur
+from superfusion.paper.leakfree import causal_conv_mult, qvol_lag1
 from superfusion.paper.risk import (
     check_stop_and_liq,
     resolve_basis_sl_lev,
@@ -54,6 +55,10 @@ class V4Sleeve:
         bar_cap_frac: float,
         min_adv_usd: float = MIN_ADV_USD,
         aw_default: float = 0.0,
+        sl_scale: float = 1.0,
+        conv_mode: bool = False,
+        be_mode: bool = False,
+        use_qvol_lag1: bool = False,
     ) -> None:
         assert_paper_only()
         self.name = name
@@ -72,6 +77,11 @@ class V4Sleeve:
         self.max_slots = V4_MAX_SLOTS
         self.max_bars = V4_MAX_BARS
         self.slot_alloc = V4_SLOT_ALLOC
+        self.sl_scale = float(sl_scale)
+        self.conv_mode = bool(conv_mode)
+        self.be_mode = bool(be_mode)
+        self.seen_scores: list[float] = []
+        self.qvol = qvol_lag1(mkt) if use_qvol_lag1 else mkt.qvol
         self.free_cash = float(initial_capital)
         self.open_trades: list[dict[str, Any]] = []
         self.closed_trades: list[dict[str, Any]] = []
@@ -107,18 +117,31 @@ class V4Sleeve:
     def _impact(self, notional: float, ti: int, si: int, atr: float) -> float:
         if not self.use_real_liq:
             return 0.0
-        return calc_impact_leg(notional, self.mkt.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
+        return calc_impact_leg(notional, self.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
+
+    def _scale_sl_lev(self, sl_pct: float, lev: float) -> tuple[float, float]:
+        if self.sl_scale == 1.0:
+            return sl_pct, lev
+        sl_pct = float(sl_pct) * self.sl_scale
+        lev = min(float(self.l_cap), 0.80 / max(sl_pct, 1e-9))
+        return sl_pct, lev
+
+    def _slot_margin(self, score: float, active_mtm_open: float) -> float:
+        conv_m = causal_conv_mult(self.seen_scores, float(score)) if self.conv_mode else 1.0
+        alloc = min(0.65, self.slot_alloc * conv_m)
+        return min(alloc * active_mtm_open, self.free_cash)
 
     def step_bar(self, ti: int, t_ms: int, is_last_bar: bool, is_day_close: bool, day_str: str) -> float:
         opens, highs, lows, closes, funds = self.mkt.open, self.mkt.high, self.mkt.low, self.mkt.close, self.mkt.fund
-        ADV, QV = self.mkt.adv30, self.mkt.qvol
+        ADV, QV = self.mkt.adv30, self.qvol
         btc_si = self.btc_si
         half_fee = self.half_fee
         active_mtm_open = self.free_cash + self._open_mtm(ti, use_open=True)
         open_syms = {tr["si"] for tr in self.open_trades}
 
         if t_ms in self.sig_by_ms and len(self.open_trades) < self.max_slots and active_mtm_open > 0.01:
-            for si, sym, direction, _score, atr_pct, btc_atr_pct, is_pair, _adv, _sig1d in self.sig_by_ms[t_ms]:
+            bar_scores: list[float] = []
+            for si, sym, direction, score, atr_pct, btc_atr_pct, is_pair, _adv, _sig1d in self.sig_by_ms[t_ms]:
                 if len(self.open_trades) >= self.max_slots:
                     break
                 if si in open_syms:
@@ -132,14 +155,15 @@ class V4Sleeve:
                     if not np.isfinite(adv_s) or adv_s < self.min_adv_usd or not np.isfinite(qv_s) or qv_s <= 0.0:
                         self.n_low_adv_skipped += 1
                         continue
-                target_margin = min(self.slot_alloc * active_mtm_open, self.free_cash)
+                bar_scores.append(float(score))
+                target_margin = self._slot_margin(float(score), active_mtm_open)
                 if target_margin < 0.01:
                     break
                 is_pure_alt_short = (not is_pair) and (direction == -1) and (si != btc_si)
                 apply_asym_hedge = is_pure_alt_short and (self.hedge_ratio > 0.0)
 
                 if (not is_pair) and (not apply_asym_hedge):
-                    sl_pct, lev = resolve_v4_sl_lev_scaled(self.l_cap, atr_pct)
+                    sl_pct, lev = self._scale_sl_lev(*resolve_v4_sl_lev_scaled(self.l_cap, atr_pct))
                     target_notional = target_margin * lev
                     imp_rate = 0.0
                     if self.use_real_liq:
@@ -188,8 +212,8 @@ class V4Sleeve:
                     btc_entry_px = opens[ti, btc_si]
                     if not np.isfinite(btc_entry_px) or btc_entry_px <= 0.0:
                         continue
-                    sl1, lev1 = resolve_v4_sl_lev_scaled(self.l_cap, atr_pct)
-                    sl2, lev2 = resolve_btc_hedge_sl_lev(self.l_cap, btc_atr_pct)
+                    sl1, lev1 = self._scale_sl_lev(*resolve_v4_sl_lev_scaled(self.l_cap, atr_pct))
+                    sl2, lev2 = self._scale_sl_lev(*resolve_btc_hedge_sl_lev(self.l_cap, btc_atr_pct))
                     m1_t = target_margin / (1.0 + self.hedge_ratio * (lev1 / lev2))
                     m2_t = target_margin - m1_t
                     n1_t = m1_t * lev1
@@ -255,8 +279,8 @@ class V4Sleeve:
                     btc_entry_px = opens[ti, btc_si]
                     if not np.isfinite(btc_entry_px) or btc_entry_px <= 0.0:
                         continue
-                    sl1, lev1 = resolve_v4_sl_lev_scaled(self.l_cap, atr_pct)
-                    sl2, lev2 = resolve_v4_sl_lev_scaled(self.l_cap, btc_atr_pct)
+                    sl1, lev1 = self._scale_sl_lev(*resolve_v4_sl_lev_scaled(self.l_cap, atr_pct))
+                    sl2, lev2 = self._scale_sl_lev(*resolve_v4_sl_lev_scaled(self.l_cap, btc_atr_pct))
                     lev_pair = min(lev1, lev2)
                     m_half = 0.5 * target_margin
                     n_leg = m_half * lev_pair
@@ -314,6 +338,7 @@ class V4Sleeve:
                             "engine": self.name,
                         }
                     )
+            self.seen_scores.extend(bar_scores)
 
         still_open = []
         for tr in self.open_trades:
@@ -377,6 +402,15 @@ class V4Sleeve:
                         }
                     )
                 else:
+                    if self.be_mode:
+                        fav = tr["dir"] * (px_c / tr["entry_px"] - 1.0)
+                        tr["best_fav"] = max(float(tr.get("best_fav") or 0.0), fav)
+                        if tr["best_fav"] >= 2.0 * tr["atr_pct"]:
+                            new_stop = tr["entry_px"] * (1.0 - 0.004 * tr["dir"])
+                            if tr["dir"] == 1:
+                                tr["stop_px"] = max(tr["stop_px"], new_stop)
+                            else:
+                                tr["stop_px"] = min(tr["stop_px"], new_stop)
                     still_open.append(tr)
             else:
                 si = tr["si"]
@@ -501,6 +535,15 @@ class V4Sleeve:
                         }
                     )
                 else:
+                    if self.be_mode:
+                        fav1 = tr["dir"] * (c1 / tr["entry_px"] - 1.0)
+                        tr["best_fav"] = max(float(tr.get("best_fav") or 0.0), fav1)
+                        if tr["best_fav"] >= 2.0 * tr["atr_pct"]:
+                            new_stop1 = tr["entry_px"] * (1.0 - 0.004 * tr["dir"])
+                            if tr["dir"] == -1:
+                                tr["stop_px1"] = min(tr["stop_px1"], new_stop1)
+                            else:
+                                tr["stop_px1"] = max(tr["stop_px1"], new_stop1)
                     still_open.append(tr)
         self.open_trades = still_open
         if (is_day_close or is_last_bar) and self.pa_map is not None and self.free_cash > 0.0:
@@ -514,6 +557,7 @@ class V4Sleeve:
             "n_adv_capped": self.n_adv_capped,
             "n_low_adv_skipped": self.n_low_adv_skipped,
             "total_impact_cost": self.total_impact_cost,
+            "seen_scores": self.seen_scores[-500:],
         }
 
     def load_state(self, state: dict[str, Any]) -> None:
@@ -522,6 +566,7 @@ class V4Sleeve:
         self.n_adv_capped = int(state.get("n_adv_capped", 0))
         self.n_low_adv_skipped = int(state.get("n_low_adv_skipped", 0))
         self.total_impact_cost = float(state.get("total_impact_cost", 0.0))
+        self.seen_scores = list(state.get("seen_scores") or [])
 
 
 class CascadeSleeve:
@@ -542,6 +587,7 @@ class CascadeSleeve:
         bar_cap_frac: float,
         min_adv_usd: float = MIN_ADV_USD,
         aw_default: float = 0.0,
+        use_qvol_lag1: bool = False,
     ) -> None:
         assert_paper_only()
         self.name = name
@@ -560,6 +606,7 @@ class CascadeSleeve:
         self.min_adv_usd = float(min_adv_usd)
         self.max_slots = CASCADE_MAX_SLOTS
         self.slot_alloc = CASCADE_SLOT_ALLOC
+        self.qvol = qvol_lag1(mkt) if use_qvol_lag1 else mkt.qvol
         self.free_cash = float(initial_capital)
         self.open_trades: list[dict[str, Any]] = []
         self.closed_trades: list[dict[str, Any]] = []
@@ -586,11 +633,11 @@ class CascadeSleeve:
     def _impact(self, notional: float, ti: int, si: int, atr: float) -> float:
         if not self.use_real_liq:
             return 0.0
-        return calc_impact_leg(notional, self.mkt.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
+        return calc_impact_leg(notional, self.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
 
     def step_bar(self, ti: int, t_ms: int, is_last_bar: bool, is_day_close: bool, day_str: str) -> float:
         opens, highs, lows, closes, funds = self.mkt.open, self.mkt.high, self.mkt.low, self.mkt.close, self.mkt.fund
-        QV, ADV = self.mkt.qvol, self.mkt.adv30
+        QV, ADV = self.qvol, self.mkt.adv30
         half_fee = self.half_fee
         active_mtm_open = self.free_cash + self._open_mtm(ti, use_open=True)
         open_syms = {tr["si"] for tr in self.open_trades}
@@ -756,6 +803,7 @@ class BasisCarrySleeve:
         bar_cap_frac: float,
         min_adv_usd: float = MIN_ADV_USD,
         aw_default: float = 0.0,
+        use_qvol_lag1: bool = False,
     ) -> None:
         assert_paper_only()
         self.name = name
@@ -778,6 +826,7 @@ class BasisCarrySleeve:
         self.day_counter = 0
         self.n_adv_capped = 0
         self.total_impact_cost = 0.0
+        self.qvol = qvol_lag1(mkt) if use_qvol_lag1 else mkt.qvol
 
     def _aw(self, day_str: str) -> float:
         if self.pa_map is None:
@@ -798,11 +847,11 @@ class BasisCarrySleeve:
     def _impact(self, notional: float, ti: int, si: int, atr: float) -> float:
         if not self.use_real_liq:
             return 0.0
-        return calc_impact_leg(notional, self.mkt.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
+        return calc_impact_leg(notional, self.qvol[ti, si], self.mkt.sigma4h[ti, si], atr)
 
     def step_bar(self, ti: int, t_ms: int, is_last_bar: bool, is_day_close: bool, day_str: str) -> float:
         opens, highs, lows, closes, funds = self.mkt.open, self.mkt.high, self.mkt.low, self.mkt.close, self.mkt.fund
-        QV, ADV = self.mkt.qvol, self.mkt.adv30
+        QV, ADV = self.qvol, self.mkt.adv30
         di = int(self.ind["bar_di"][ti])
         day_close = bool(self.ind["is_day_close"][ti])
         half_fee = self.half_fee
