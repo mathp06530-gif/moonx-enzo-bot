@@ -7,7 +7,7 @@ from typing import Any
 
 from superfusion.constants import LIVE_CAPITAL_EUR, LIVE_PROFILE, STRATEGY_VERSION
 from superfusion.engines.v4_sniper import MODEL_MODE_ML
-from superfusion.universe import UNIVERSE_SIZE
+from superfusion.universe import UNIVERSE_SIZE, V7_ACTIVE_UNIVERSE_SIZE, V7_DELISTED_SYMBOLS
 
 REQUIRED_TOP = (
     "schema_version",
@@ -126,8 +126,17 @@ def _validate_provenance(payload: dict[str, Any]) -> None:
         raise ValueError("is_trained must be true")
     if not payload.get("model_version"):
         raise ValueError("model_version/hash is required")
-    if int(payload["universe_size"]) != int(UNIVERSE_SIZE):
-        raise ValueError(f"universe_size must be {UNIVERSE_SIZE}")
+    universe_size = int(payload["universe_size"])
+    # 40 remains accepted so previously published paper_live_state.json feeds still validate.
+    if universe_size not in {int(V7_ACTIVE_UNIVERSE_SIZE), int(UNIVERSE_SIZE)}:
+        raise ValueError(
+            f"universe_size must be {V7_ACTIVE_UNIVERSE_SIZE} "
+            f"(or legacy {UNIVERSE_SIZE}), got {universe_size}"
+        )
+    delisted = payload.get("delisted_symbols")
+    if delisted is not None:
+        if not isinstance(delisted, list) or sorted(str(x) for x in delisted) != sorted(V7_DELISTED_SYMBOLS):
+            raise ValueError(f"delisted_symbols must be {sorted(V7_DELISTED_SYMBOLS)}")
     if not _finite_or_none(payload.get("tau")):
         raise ValueError("tau must be finite or null")
     weights = payload["weights"]

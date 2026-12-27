@@ -147,7 +147,8 @@ def test_paper_live_state_schema_backward_compatible(tmp_path: Path):
     assert feed["strategy_version"] == STRATEGY_VERSION
     assert feed["model_mode"] == "ml_ensemble"
     assert feed["is_trained"] is True
-    assert feed["universe_size"] == 40
+    assert feed["universe_size"] == 38
+    assert feed["delisted_symbols"] == ["FTMUSDT", "MKRUSDT"]
     assert feed["weights"]["H75"] == 0.12
     assert feed["sl_multipliers"]["H75"] == 1.6
     assert feed["sl_multipliers"]["NL"] == 0.8

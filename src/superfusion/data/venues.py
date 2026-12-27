@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
@@ -11,6 +12,9 @@ import requests
 from superfusion.constants import FOUR_H_MS, PAPER_TRADING_LABEL
 from superfusion.data.cache import ParquetCache
 from superfusion.safety import assert_paper_only
+from superfusion.universe import V7_DELISTED_SYMBOLS
+
+LOGGER = logging.getLogger(__name__)
 
 FULL_LOOKBACK_BARS = 1400
 MIN_CACHED_BARS_FOR_INCREMENTAL = 240
@@ -30,6 +34,19 @@ GATE = "https://api.gateio.ws"
 KUCOIN = "https://api-futures.kucoin.com"
 BINANCE_FAPI = "https://fapi.binance.com"
 DERIBIT = "https://www.deribit.com/api/v2"
+
+# Binance USD-M 1000PEPEUSDT is quoted per 1000 PEPE. Gate/OKX/KuCoin list 1-PEPE contracts.
+VENUE_SYMBOL_ALIASES: dict[str, dict[str, str]] = {
+    "1000PEPEUSDT": {
+        "gate": "PEPE_USDT",
+        "okx_swap": "PEPE-USDT-SWAP",
+        "okx_index": "PEPE-USDT",
+        "kucoin": "PEPEUSDTM",
+    }
+}
+FALLBACK_KLINE_SCALE: dict[str, dict[str, float]] = {
+    "1000PEPEUSDT": {"price": 1000.0, "volume": 0.001},
+}
 
 
 def _now_ms() -> int:
@@ -69,6 +86,41 @@ def incremental_lookback_bars(
     gap_bars = max(0, int((cutoff - int(last) + bar_ms - 1) // bar_ms))
     needed = gap_bars + INCREMENTAL_OVERLAP_BARS
     return int(min(full_lookback, max(INCREMENTAL_MIN_BARS, needed)))
+
+
+def _warn_fetch_failure(kind: str, symbol: str, exchange: str, error: object) -> None:
+    LOGGER.warning(
+        "PAPER TRADING %s fetch failed symbol=%s exchange=%s error=%s",
+        kind,
+        symbol,
+        exchange,
+        error,
+    )
+
+
+def _gate_contract(symbol: str) -> str:
+    alias = VENUE_SYMBOL_ALIASES.get(symbol, {}).get("gate")
+    return alias if alias else symbol.replace("USDT", "_USDT")
+
+
+def _kucoin_symbol(symbol: str) -> str:
+    alias = VENUE_SYMBOL_ALIASES.get(symbol, {}).get("kucoin")
+    if alias:
+        return alias
+    return "XBTUSDTM" if symbol == "BTCUSDT" else f"{symbol}M"
+
+
+def _scale_fallback_klines(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    spec = FALLBACK_KLINE_SCALE.get(symbol)
+    if spec is None or df is None or df.empty:
+        return df
+    out = df.copy()
+    price = float(spec["price"])
+    volume = float(spec["volume"])
+    for col in ("open", "high", "low", "close"):
+        out[col] = out[col].astype(float) * price
+    out["volume"] = out["volume"].astype(float) * volume
+    return out
 
 
 def dvol_incremental_start_ms(cached: pd.DataFrame | None) -> int | None:
@@ -151,57 +203,69 @@ class ResilientPublicClient:
         ]
         return pd.DataFrame(rows)
 
-    def _klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        fetchers = [self._gate_klines, self._okx_klines, self._kucoin_klines]
-        if not self.binance_blocked:
-            fetchers.append(self._binance_klines)
-        for fetcher in fetchers:
+    def _first_nonempty(
+        self,
+        kind: str,
+        symbol: str,
+        named_fetchers: list[tuple[str, Any]],
+    ) -> pd.DataFrame:
+        for exchange, fetcher in named_fetchers:
             try:
-                df = fetcher(symbol, lookback_bars)
-            except Exception:
+                df = fetcher()
+            except Exception as exc:
+                _warn_fetch_failure(kind, symbol, exchange, exc)
                 continue
             if df is not None and not df.empty:
                 return df
+            _warn_fetch_failure(kind, symbol, exchange, "empty response")
         return pd.DataFrame()
 
-    def _premium(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        fetchers = [self._gate_premium, self._okx_premium]
+    def _klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
+        fetchers: list[tuple[str, Any]] = [
+            ("gate", lambda: self._gate_klines(symbol, lookback_bars)),
+            ("okx", lambda: self._okx_klines(symbol, lookback_bars)),
+            ("kucoin", lambda: self._kucoin_klines(symbol, lookback_bars)),
+        ]
         if not self.binance_blocked:
-            fetchers.append(self._binance_premium)
-        for fetcher in fetchers:
-            try:
-                df = fetcher(symbol, lookback_bars)
-            except Exception:
-                continue
-            if df is not None and not df.empty:
-                return df
-        return pd.DataFrame(columns=["open_time", "symbol", "close"])
+            fetchers.append(("binance", lambda: self._binance_klines(symbol, lookback_bars)))
+        return self._first_nonempty("klines", symbol, fetchers)
+
+    def _premium(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
+        fetchers: list[tuple[str, Any]] = [
+            ("gate", lambda: self._gate_premium(symbol, lookback_bars)),
+            ("okx", lambda: self._okx_premium(symbol, lookback_bars)),
+        ]
+        if not self.binance_blocked:
+            fetchers.append(("binance", lambda: self._binance_premium(symbol, lookback_bars)))
+        df = self._first_nonempty("premium", symbol, fetchers)
+        if df.empty:
+            return pd.DataFrame(columns=["open_time", "symbol", "close"])
+        return df
 
     def _funding(self, symbol: str) -> pd.DataFrame:
-        fetchers = [self._gate_funding, self._okx_funding, self._kucoin_funding]
+        fetchers: list[tuple[str, Any]] = [
+            ("gate", lambda: self._gate_funding(symbol)),
+            ("okx", lambda: self._okx_funding(symbol)),
+            ("kucoin", lambda: self._kucoin_funding(symbol)),
+        ]
         if not self.binance_blocked:
-            fetchers.append(self._binance_funding)
-        for fetcher in fetchers:
-            try:
-                df = fetcher(symbol)
-            except Exception:
-                continue
-            if df is not None and not df.empty:
-                return df
-        return pd.DataFrame(columns=["funding_time", "symbol", "funding_rate"])
+            fetchers.append(("binance", lambda: self._binance_funding(symbol)))
+        df = self._first_nonempty("funding", symbol, fetchers)
+        if df.empty:
+            return pd.DataFrame(columns=["funding_time", "symbol", "funding_rate"])
+        return df
 
     def _open_interest(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        fetchers = [self._gate_oi, self._okx_oi]
+        fetchers: list[tuple[str, Any]] = [
+            ("gate", lambda: self._gate_oi(symbol, lookback_bars)),
+            ("okx", lambda: self._okx_oi(symbol, lookback_bars)),
+        ]
         if not self.binance_blocked:
-            fetchers.append(self._binance_oi)
-        for fetcher in fetchers:
-            try:
-                df = fetcher(symbol, lookback_bars)
-            except Exception:
-                continue
-            if df is not None and not df.empty:
-                return df
-        return pd.DataFrame(columns=["open_time", "symbol", "sum_open_interest"])
+            fetchers.append(("binance", lambda: self._binance_oi(symbol, lookback_bars)))
+        df = self._first_nonempty("open_interest", symbol, fetchers)
+        if df.empty:
+            return pd.DataFrame(columns=["open_time", "symbol", "sum_open_interest"])
+        return df
 
     def _binance_klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
         status, raw = self._get(
@@ -233,7 +297,7 @@ class ResilientPublicClient:
         return pd.DataFrame(rows)
 
     def _gate_klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        contract = symbol.replace("USDT", "_USDT")
+        contract = _gate_contract(symbol)
         status, raw = self._get(
             f"{GATE}/api/v4/futures/usdt/candlesticks",
             {"contract": contract, "interval": "4h", "limit": min(2000, lookback_bars)},
@@ -260,7 +324,7 @@ class ResilientPublicClient:
                     "quote_volume": float(item.get("sum", 0.0)),
                 }
             )
-        return pd.DataFrame(rows)
+        return _scale_fallback_klines(pd.DataFrame(rows), symbol)
 
     def _okx_klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
         inst = _okx_swap(symbol)
@@ -297,10 +361,13 @@ class ResilientPublicClient:
                 break
         if not rows:
             return pd.DataFrame()
-        return pd.DataFrame(rows).drop_duplicates("open_time").sort_values("open_time")
+        return _scale_fallback_klines(
+            pd.DataFrame(rows).drop_duplicates("open_time").sort_values("open_time"),
+            symbol,
+        )
 
     def _kucoin_klines(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        ksym = "XBTUSDTM" if symbol == "BTCUSDT" else f"{symbol}M"
+        ksym = _kucoin_symbol(symbol)
         end = _now_ms()
         start = end - lookback_bars * FOUR_H_MS
         status, raw = self._get(
@@ -330,7 +397,7 @@ class ResilientPublicClient:
                     "quote_volume": float(item[6]) if len(item) > 6 else vol * close,
                 }
             )
-        return pd.DataFrame(rows)
+        return _scale_fallback_klines(pd.DataFrame(rows), symbol)
 
     def _binance_premium(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
         status, raw = self._get(
@@ -348,7 +415,7 @@ class ResilientPublicClient:
         return pd.DataFrame(rows)
 
     def _gate_premium(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        contract = symbol.replace("USDT", "_USDT")
+        contract = _gate_contract(symbol)
         status, raw = self._get(
             f"{GATE}/api/v4/futures/usdt/premium_index",
             {"contract": contract, "interval": "4h", "limit": min(1000, lookback_bars)},
@@ -412,7 +479,7 @@ class ResilientPublicClient:
         )
 
     def _gate_funding(self, symbol: str) -> pd.DataFrame:
-        contract = symbol.replace("USDT", "_USDT")
+        contract = _gate_contract(symbol)
         status, raw = self._get(
             f"{GATE}/api/v4/futures/usdt/funding_rate",
             {"contract": contract, "limit": 1000},
@@ -445,7 +512,7 @@ class ResilientPublicClient:
         )
 
     def _kucoin_funding(self, symbol: str) -> pd.DataFrame:
-        ksym = "XBTUSDTM" if symbol == "BTCUSDT" else f"{symbol}M"
+        ksym = _kucoin_symbol(symbol)
         end = _now_ms()
         start = end - 120 * 24 * 60 * 60 * 1000
         status, raw = self._get(
@@ -480,7 +547,7 @@ class ResilientPublicClient:
         )
 
     def _gate_oi(self, symbol: str, lookback_bars: int) -> pd.DataFrame:
-        contract = symbol.replace("USDT", "_USDT")
+        contract = _gate_contract(symbol)
         status, raw = self._get(
             f"{GATE}/api/v4/futures/usdt/contract_stats",
             {"contract": contract, "interval": "4h", "limit": min(1000, lookback_bars)},
@@ -522,11 +589,13 @@ class ResilientPublicClient:
 
 
 def _okx_swap(symbol: str) -> str:
-    return f"{symbol.replace('USDT', '')}-USDT-SWAP"
+    alias = VENUE_SYMBOL_ALIASES.get(symbol, {}).get("okx_swap")
+    return alias if alias else f"{symbol.replace('USDT', '')}-USDT-SWAP"
 
 
 def _okx_index(symbol: str) -> str:
-    return f"{symbol.replace('USDT', '')}-USDT"
+    alias = VENUE_SYMBOL_ALIASES.get(symbol, {}).get("okx_index")
+    return alias if alias else f"{symbol.replace('USDT', '')}-USDT"
 
 
 def _concat_or_empty(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataFrame:
@@ -550,6 +619,13 @@ def refresh_universe_resilient(
     except Exception:
         client.binance_blocked = True
     for i, symbol in enumerate(symbols, start=1):
+        if symbol in V7_DELISTED_SYMBOLS:
+            print(
+                f"PAPER TRADING skip delisted V7 symbol {symbol} "
+                "(Binance USD-M delisted/migrated; not substituting SUSDT/SKYUSDT)",
+                flush=True,
+            )
+            continue
         kline_bars = incremental_lookback_bars(
             cached["klines_4h"], symbol=symbol, time_col="open_time", full_lookback=lookback_bars
         )
