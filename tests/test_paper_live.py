@@ -19,6 +19,10 @@ def test_live_runner_schema_and_idempotency(tmp_path: Path):
     feed1 = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
     validate_paper_live_state(feed1)
     assert set(feed1["profiles"]) == set(LIVE_PROFILES)
+    assert feed1["top2_radar"]["model_mode"] == "ml_ensemble"
+    assert feed1["top2_radar"]["is_trained"] is True
+    for name in LIVE_PROFILES:
+        assert feed1["profiles"][name]["initial_capital_eur"] == 346.0
     first_state = json.loads((state / "state.json").read_text(encoding="utf-8"))
     last_bars = {k: v["last_bar_ms"] for k, v in first_state["profiles"].items()}
     balances = {k: feed1["profiles"][k]["current_balance_eur"] for k in LIVE_PROFILES}
@@ -29,7 +33,7 @@ def test_live_runner_schema_and_idempotency(tmp_path: Path):
     assert {k: v["last_bar_ms"] for k, v in second_state["profiles"].items()} == last_bars
     for name in LIVE_PROFILES:
         assert feed2["profiles"][name]["current_balance_eur"] == balances[name]
-        assert feed2["profiles"][name]["initial_capital_eur"] == 246.0
+        assert feed2["profiles"][name]["initial_capital_eur"] == 346.0
         assert feed2["paper_only"] is True
 
 
@@ -101,6 +105,38 @@ def test_enriched_open_positions_and_counts(tmp_path: Path):
         assert enriched["unrealized_pnl_eur"] == round(10.0 * -1 * (90.0 / 100.0 - 1.0) - 0.014 + 0.002, 4)
         assert enriched["unrealized_pnl_pct"] == round((enriched["unrealized_pnl_eur"] / 2.0) * 100.0, 2)
         assert enriched["opened_utc"].endswith("Z")
+
+
+def test_reset_state_starts_clean_at_live_capital(tmp_path: Path):
+    cache = tmp_path / "cache"
+    state = tmp_path / "state"
+    write_fixtures(cache, symbols=UNIVERSE_40[:16], n_bars=240)
+    run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16])
+    dirty = json.loads((state / "state.json").read_text(encoding="utf-8"))
+    for block in dirty["profiles"].values():
+        block["initial_capital"] = 246.0
+        block["closed_trades"] = [{"sym": "BTCUSDT", "net_pnl": 1.0}]
+    (state / "state.json").write_text(json.dumps(dirty), encoding="utf-8")
+    feed_dirty = json.loads((state / "paper_live_state.json").read_text(encoding="utf-8"))
+    for block in feed_dirty["profiles"].values():
+        block["initial_capital_eur"] = 246.0
+        block["closed_trades"] = [{"sym": "BTCUSDT"}]
+        block["total_trades"] = 1
+    (state / "paper_live_state.json").write_text(json.dumps(feed_dirty), encoding="utf-8")
+
+    feed = run_paper_live_step(state, cache, fixture_mode=True, symbols=UNIVERSE_40[:16], reset_state=True)
+    validate_paper_live_state(feed)
+    assert isinstance(feed["created_utc"], str) and feed["created_utc"]
+    assert feed["top2_radar"]["model_mode"] == "ml_ensemble"
+    assert feed["top2_radar"]["is_trained"] is True
+    assert (state / "v4_ensemble.joblib").exists()
+    for name in LIVE_PROFILES:
+        block = feed["profiles"][name]
+        assert block["initial_capital_eur"] == 346.0
+        assert block["closed_trades"] == []
+        assert block["total_trades"] == 0
+        assert block["equity_curve"]
+        assert abs(float(block["current_balance_eur"]) - 346.0) < 20.0
 
 
 def test_enrich_open_position_formula_matches_spec():

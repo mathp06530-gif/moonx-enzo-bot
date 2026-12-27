@@ -22,16 +22,31 @@ def main() -> int:
     parser.add_argument("--state-dir", default="paper_live")
     parser.add_argument("--cache-dir", default="data/cache")
     parser.add_argument("--fixture", action="store_true")
+    parser.add_argument(
+        "--reset-state",
+        action="store_true",
+        help="Ignore prior paper-live state and start all 3 profiles cleanly at the configured live capital.",
+    )
     args = parser.parse_args()
-    print(f"{PAPER_TRADING_LABEL} | PAPER_ONLY={PAPER_ONLY}")
-    feed = run_paper_live_step(Path(args.state_dir), Path(args.cache_dir), fixture_mode=args.fixture)
+    print(f"{PAPER_TRADING_LABEL} | PAPER_ONLY={PAPER_ONLY} | reset_state={args.reset_state}")
+    feed = run_paper_live_step(
+        Path(args.state_dir),
+        Path(args.cache_dir),
+        fixture_mode=args.fixture,
+        reset_state=args.reset_state,
+    )
     print(f"updated_at_utc={feed['updated_at_utc']} last_bar_utc={feed['last_bar_utc']}")
     for name, block in feed["profiles"].items():
         print(
             f"{name}: balance={block['current_balance_eur']:.4f} "
             f"trades={block['total_trades']} liq={block['liquidations']}"
         )
-    print(format_top2_radar_summary(feed.get("top2_radar")))
+    radar = feed.get("top2_radar") or {}
+    print(format_top2_radar_summary(radar))
+    if radar.get("model_mode") != "ml_ensemble" or radar.get("is_trained") is not True:
+        raise RuntimeError(
+            "PAPER TRADING 4H runner requires model_mode=ml_ensemble and is_trained=true"
+        )
     return 0
 
 

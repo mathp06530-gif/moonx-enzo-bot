@@ -35,7 +35,7 @@ class AppConfig:
     request_timeout_s: float = 20.0
     max_retries: int = 5
     prediction_parquet: str | None = None
-    model_path: Path = Path("models/v4_lgbm_14d.txt")
+    model_path: Path = Path("models/v4_ensemble.joblib")
     train_if_missing: bool = True
     state_dir: Path = Path("state")
     paper_state: Path = Path("state/paper_state.json")

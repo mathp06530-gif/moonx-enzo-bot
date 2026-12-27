@@ -1,3 +1,5 @@
+import pytest
+
 from superfusion.engines.basis_carry import basis_target_weights, build_basis_indicators, dvol_gate_ok
 from superfusion.engines.cascade import build_cascade_arrays, cascade_candidates
 from superfusion.engines.features import FEAT_14D_A, build_feature_frame, build_regime_frame
@@ -36,6 +38,9 @@ def test_dvol_gate_and_basis_weights(market):
 def test_v4_top2_and_signal_builder(market):
     features = build_feature_frame(market)
     regime = build_regime_frame(market)
+    untrained = V4Predictor()
+    with pytest.raises(RuntimeError, match="not trained"):
+        untrained.predict_frame(features)
     predictor = V4Predictor()
     predictor.train_causal(features)
     pred = predictor.predict_frame(features)

@@ -10,8 +10,9 @@ from typing import Any
 import numpy as np
 
 from superfusion.config import AppConfig
-from superfusion.constants import FOUR_H_MS, PAPER_ONLY, PAPER_TRADING_LABEL
+from superfusion.constants import FOUR_H_MS, LIVE_CAPITAL_EUR, PAPER_ONLY, PAPER_TRADING_LABEL
 from superfusion.data.market import load_market_data
+from superfusion.engines.v4_sniper import MODEL_MODE_ML, STABLE_ENSEMBLE_NAME
 from superfusion.live.radar import compute_live_top2_radar, json_safe, preserve_top2_radar
 from superfusion.live.schema import LIVE_PROFILE_KEYS, validate_paper_live_state
 from superfusion.paper.metrics import max_drawdown, summarize_paper_state
@@ -21,7 +22,7 @@ from superfusion.safety import assert_paper_only
 from superfusion.universe import UNIVERSE_40
 
 LIVE_PROFILES = LIVE_PROFILE_KEYS
-LIVE_CAPITAL = 246.0
+LIVE_CAPITAL = LIVE_CAPITAL_EUR
 MAX_RECENT_EVENTS = 80
 
 
@@ -184,13 +185,14 @@ def export_profile(state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _cfg_for(profile: str, cache_dir: Path, fixture_mode: bool) -> AppConfig:
+def _cfg_for(profile: str, cache_dir: Path, fixture_mode: bool, model_path: Path) -> AppConfig:
     cfg = AppConfig()
     cfg.profile = profile
     cfg.capital_eur = LIVE_CAPITAL
     cfg.cache_dir = cache_dir
     cfg.fixture_mode = fixture_mode
     cfg.train_if_missing = True
+    cfg.model_path = model_path
     cfg.symbols = None
     cfg.validate()
     return cfg
@@ -202,11 +204,33 @@ def _load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _assert_live_capital(prior: dict[str, Any], prior_feed: dict[str, Any]) -> None:
+    profiles = prior.get("profiles") or {}
+    for name, block in profiles.items():
+        capital = block.get("initial_capital")
+        if capital is not None and float(capital) != float(LIVE_CAPITAL):
+            raise RuntimeError(
+                f"Live state capital for {name} is {float(capital):.2f} EUR; "
+                f"configured LIVE_CAPITAL is {LIVE_CAPITAL:.2f} EUR. "
+                "Re-run with --reset-state to start cleanly."
+            )
+    feed_profiles = prior_feed.get("profiles") or {}
+    for name, block in feed_profiles.items():
+        capital = block.get("initial_capital_eur")
+        if capital is not None and float(capital) != float(LIVE_CAPITAL):
+            raise RuntimeError(
+                f"Live feed capital for {name} is {float(capital):.2f} EUR; "
+                f"configured LIVE_CAPITAL is {LIVE_CAPITAL:.2f} EUR. "
+                "Re-run with --reset-state to start cleanly."
+            )
+
+
 def run_paper_live_step(
     state_dir: Path,
     cache_dir: Path,
     fixture_mode: bool = False,
     symbols: tuple[str, ...] | None = None,
+    reset_state: bool = False,
 ) -> dict[str, Any]:
     """Run one idempotent PAPER TRADING step for the three live SF5 profiles."""
     assert_paper_only()
@@ -218,6 +242,12 @@ def run_paper_live_step(
     cache_dir.mkdir(parents=True, exist_ok=True)
     state_path = state_dir / "state.json"
     feed_path = state_dir / "paper_live_state.json"
+    model_path = state_dir / STABLE_ENSEMBLE_NAME
+
+    if reset_state:
+        for path in (state_path, feed_path):
+            if path.exists():
+                path.unlink()
 
     prior: dict[str, Any] = {}
     if state_path.exists():
@@ -225,9 +255,11 @@ def run_paper_live_step(
         if prior.get("paper_only") is not True:
             raise RuntimeError("Refusing to load a state file that is not paper_only")
     prior_feed = _load_json(feed_path)
-    prior_events = list(prior_feed.get("recent_4h_events") or prior.get("recent_4h_events") or [])
+    if not reset_state:
+        _assert_live_capital(prior, prior_feed)
+    prior_events = [] if reset_state else list(prior_feed.get("recent_4h_events") or prior.get("recent_4h_events") or [])
 
-    created = prior.get("created_utc") or _utc_now()
+    created = _utc_now() if reset_state or not prior.get("created_utc") else prior.get("created_utc")
     mkt = load_market_data(
         cache_dir,
         symbols=list(symbols) if symbols is not None else list(UNIVERSE_40),
@@ -243,7 +275,7 @@ def run_paper_live_step(
     processed_new_bar = False
 
     for name in LIVE_PROFILES:
-        cfg = _cfg_for(name, cache_dir, fixture_mode)
+        cfg = _cfg_for(name, cache_dir, fixture_mode, model_path)
         port = build_portfolio_from_config(mkt, cfg)
         prev = prior_profiles.get(name)
         before_trades = 0
@@ -257,7 +289,7 @@ def run_paper_live_step(
             processed_new_bar = True
             port.step_new_bars(catch_up=True)
         else:
-            # First run: initialize at 246 EUR and process the latest closed bar only.
+            # First run: initialize at LIVE_CAPITAL and process the latest closed bar only.
             processed_new_bar = True
             port.step_new_bars(catch_up=False)
         new_state = port.to_state()
@@ -287,11 +319,11 @@ def run_paper_live_step(
             )
 
     recent_events = merge_recent_events(prior_events, events, processed_new_bar=processed_new_bar)
-    prior_radar = prior_feed.get("top2_radar") or prior.get("top2_radar")
+    prior_radar = None if reset_state else (prior_feed.get("top2_radar") or prior.get("top2_radar"))
     top2_radar = preserve_top2_radar(
         prior_radar,
         last_bar_utc=last_bar_utc,
-        processed_new_bar=processed_new_bar,
+        processed_new_bar=processed_new_bar or reset_state,
     )
     if top2_radar is None:
         top2_radar = compute_live_top2_radar(
@@ -299,7 +331,16 @@ def run_paper_live_step(
             bar_close_utc=last_bar_utc,
             cache_dir=cache_dir,
             train_if_missing=True,
+            model_path=model_path,
+            persist_paths=[model_path, cache_dir / STABLE_ENSEMBLE_NAME],
         )
+    if top2_radar.get("model_mode") != MODEL_MODE_ML or top2_radar.get("is_trained") is not True:
+        raise RuntimeError(
+            "PAPER TRADING live runner refused a non-ensemble V4 score: "
+            f"model_mode={top2_radar.get('model_mode')} is_trained={top2_radar.get('is_trained')}"
+        )
+    if not model_path.exists():
+        raise RuntimeError(f"Trained V4 ensemble artifact missing at {model_path}")
 
     state_payload = {
         "mode": PAPER_TRADING_LABEL,

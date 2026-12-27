@@ -175,6 +175,8 @@ def test_live_runner_emits_and_preserves_top2_radar(tmp_path: Path):
     radar1 = feed1["top2_radar"]
     assert radar1["bar_close_utc"] == feed1["last_bar_utc"]
     assert radar1["engine"] == TOP2_RADAR_ENGINE
+    assert radar1["model_mode"] == "ml_ensemble"
+    assert radar1["is_trained"] is True
     assert radar1["universe_scored"] == 16
     assert len(radar1["top_candidates"]) == 8
     scores = [c["score"] for c in radar1["top_candidates"]]
@@ -202,3 +204,7 @@ def test_live_runner_emits_and_preserves_top2_radar(tmp_path: Path):
     assert feed2["top2_radar"] == preserved
     assert preserve_top2_radar(preserved, last_bar_utc=feed2["last_bar_utc"], processed_new_bar=False) == preserved
     assert preserve_top2_radar(preserved, last_bar_utc=feed2["last_bar_utc"], processed_new_bar=True) is None
+    stale = dict(preserved)
+    stale.pop("model_mode", None)
+    stale.pop("is_trained", None)
+    assert preserve_top2_radar(stale, last_bar_utc=feed2["last_bar_utc"], processed_new_bar=False) is None
