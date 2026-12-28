@@ -23,6 +23,7 @@ from superfusion.constants import (
 )
 from superfusion.data.market import load_market_data
 from superfusion.engines.v4_sniper import MODEL_MODE_ML, STABLE_ENSEMBLE_NAME, V4Predictor
+from superfusion.live.bars import assert_last_bar_matches_latest_closed
 from superfusion.live.radar import compute_live_top2_radar, json_safe, preserve_top2_radar
 from superfusion.live.schema import LEGACY_SF5_PROFILE_KEYS, LIVE_PROFILE_KEYS, validate_paper_live_state
 from superfusion.paper.metrics import max_drawdown, summarize_paper_state
@@ -327,6 +328,8 @@ def run_paper_live_step(
             )
     last_open_ms = int(mkt.times[-1])
     last_bar_utc = _iso_from_open_ms(last_open_ms)
+    if not fixture_mode:
+        assert_last_bar_matches_latest_closed(last_bar_utc)
 
     profile_states: dict[str, Any] = {}
     events: list[dict[str, Any]] = []
@@ -425,6 +428,7 @@ def run_paper_live_step(
         "sl_multipliers": {"H75": H75_SL_SCALE, "NL": NL_SL_SCALE},
         "e4_weight_configurable": True,
         "leakfree": "PA_lag1 + qvol_lag1",
+        "dvol_status": getattr(mkt, "dvol_status", "fresh"),
     }
     exported = export_profile(profile_states[LIVE_PROFILE])
     feed_profiles = {LIVE_PROFILE: exported}

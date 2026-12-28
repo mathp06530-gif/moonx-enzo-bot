@@ -121,7 +121,7 @@ def test_load_market_data_keeps_cached_history_on_refresh(tmp_path: Path, monkey
     assert before is not None
     n_before = len(before)
 
-    def fake_refresh(symbols_arg, lookback_bars=FULL_LOOKBACK_BARS, cache=None):
+    def fake_refresh(symbols_arg, lookback_bars=FULL_LOOKBACK_BARS, cache=None, timeout_s=20.0, max_retries=4):
         assert cache is not None
         last_open = int(cache.load("klines_4h")["open_time"].max())
         new_open = last_open + FOUR_H_MS
@@ -161,4 +161,6 @@ def test_paper_live_workflow_rolls_data_cache_without_committing_it():
     assert "paper-live-data-cache-" in workflow
     assert "data/cache/" in gitignore
     assert "Publish paper-live-state only" in workflow
+    assert "assert_last_bar_matches_latest_closed" in workflow
+    assert "last_bar_utc" in workflow
     assert PAPER_ONLY is True

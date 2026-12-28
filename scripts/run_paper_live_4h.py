@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from superfusion.constants import PAPER_ONLY, PAPER_TRADING_LABEL  # noqa: E402
+from superfusion.live.bars import assert_last_bar_matches_latest_closed  # noqa: E402
 from superfusion.live.radar import format_top2_radar_summary  # noqa: E402
 from superfusion.live.runner import run_paper_live_step  # noqa: E402
 from superfusion.safety import assert_paper_only  # noqa: E402
@@ -36,6 +37,8 @@ def main() -> int:
         reset_state=args.reset_state,
     )
     print(f"updated_at_utc={feed['updated_at_utc']} last_bar_utc={feed['last_bar_utc']}")
+    if not args.fixture:
+        assert_last_bar_matches_latest_closed(feed.get("last_bar_utc"))
     for name, block in feed["profiles"].items():
         print(
             f"{name}: balance={block['current_balance_eur']:.4f} "

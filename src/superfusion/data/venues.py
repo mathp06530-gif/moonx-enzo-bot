@@ -21,6 +21,10 @@ MIN_CACHED_BARS_FOR_INCREMENTAL = 240
 INCREMENTAL_OVERLAP_BARS = 4
 INCREMENTAL_MIN_BARS = 8
 DVOL_HOUR_MS = 60 * 60 * 1000
+DVOL_FETCH_ATTEMPTS = 3
+DVOL_STATUS_FRESH = "fresh"
+DVOL_STATUS_CACHED = "cached_carry_forward"
+PRIMARY_FRAME_NAMES = ("klines_4h", "premium_4h", "funding", "metrics_4h")
 FRAME_UPSERT_KEYS: dict[str, list[str]] = {
     "klines_4h": ["symbol", "open_time"],
     "premium_4h": ["symbol", "open_time"],
@@ -53,9 +57,17 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-def _closed_cutoff_ms() -> int:
-    now = _now_ms()
+def latest_closed_4h_close_ms(now_ms: int | None = None) -> int:
+    now = _now_ms() if now_ms is None else int(now_ms)
     return now - (now % FOUR_H_MS)
+
+
+def latest_closed_4h_open_ms(now_ms: int | None = None) -> int:
+    return latest_closed_4h_close_ms(now_ms) - FOUR_H_MS
+
+
+def _closed_cutoff_ms() -> int:
+    return latest_closed_4h_close_ms()
 
 
 def _cached_symbol_frame(cached: pd.DataFrame | None, symbol: str | None) -> pd.DataFrame:
@@ -183,6 +195,24 @@ class ResilientPublicClient:
         }
 
     def fetch_dvol(self, start_ms: int | None = None) -> pd.DataFrame:
+        last_err: Exception | None = None
+        for attempt in range(DVOL_FETCH_ATTEMPTS):
+            try:
+                return self._fetch_dvol_once(start_ms=start_ms)
+            except Exception as exc:
+                last_err = exc
+                LOGGER.warning(
+                    "PAPER TRADING Deribit DVOL attempt %s/%s failed timeout_s=%s error=%s",
+                    attempt + 1,
+                    DVOL_FETCH_ATTEMPTS,
+                    self.timeout_s,
+                    exc,
+                )
+                if attempt + 1 < DVOL_FETCH_ATTEMPTS:
+                    time.sleep(min(6.0, 0.4 * (2**attempt)))
+        raise RuntimeError("Deribit DVOL fetch failed after retries") from last_err
+
+    def _fetch_dvol_once(self, start_ms: int | None = None) -> pd.DataFrame:
         end_ms = _now_ms()
         default_start = end_ms - 400 * 24 * 60 * 60 * 1000
         start_ms = default_start if start_ms is None else max(int(start_ms), default_start)
@@ -196,12 +226,16 @@ class ResilientPublicClient:
             },
         )
         if status != 200 or not raw:
-            raise RuntimeError("Deribit DVOL fetch failed")
+            raise RuntimeError(f"Deribit DVOL fetch failed status={status}")
+        data = raw.get("result", {}).get("data", []) if isinstance(raw, dict) else []
         rows = [
             {"open_time": int(item[0]), "btc_dvol_close": float(item[4])}
-            for item in raw.get("result", {}).get("data", [])
+            for item in data
         ]
-        return pd.DataFrame(rows)
+        frame = pd.DataFrame(rows)
+        if frame.empty:
+            raise RuntimeError("Deribit DVOL fetch returned no rows")
+        return frame
 
     def _first_nonempty(
         self,
@@ -604,12 +638,70 @@ def _concat_or_empty(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataF
     return pd.concat(frames, ignore_index=True)
 
 
+def _cached_or_empty(cached: pd.DataFrame | None, columns: list[str]) -> pd.DataFrame:
+    if cached is not None and not cached.empty:
+        return cached
+    return pd.DataFrame(columns=columns)
+
+
+def _last_cached_dvol_value(cached: pd.DataFrame | None) -> float | None:
+    if cached is None or cached.empty or "btc_dvol_close" not in cached.columns:
+        return None
+    series = pd.to_numeric(cached["btc_dvol_close"], errors="coerce").dropna()
+    if series.empty:
+        return None
+    return float(series.iloc[-1])
+
+
+def _fetch_dvol_preserving_cache(
+    client: ResilientPublicClient,
+    cached_dvol: pd.DataFrame | None,
+) -> tuple[pd.DataFrame, str]:
+    """Fetch Deribit DVOL, or keep the last cached series for causal VRP/basis alignment."""
+    print("PAPER TRADING fetch Deribit DVOL", flush=True)
+    try:
+        dvol = client.fetch_dvol(start_ms=dvol_incremental_start_ms(cached_dvol))
+        if dvol is None or dvol.empty:
+            raise RuntimeError("Deribit DVOL fetch returned no rows")
+        return dvol, DVOL_STATUS_FRESH
+    except Exception as exc:
+        carried = _cached_or_empty(cached_dvol, ["open_time", "btc_dvol_close"])
+        last_value = _last_cached_dvol_value(carried)
+        message = (
+            "PAPER TRADING Deribit DVOL unavailable; preserving freshly fetched "
+            "OHLCV/funding and carrying forward last cached DVOL "
+            f"last_btc_dvol_close={last_value} error={exc}"
+        )
+        LOGGER.warning(message)
+        print(message, flush=True)
+        return carried, DVOL_STATUS_CACHED
+
+
+def _upsert_frames(
+    cache: ParquetCache,
+    frames: dict[str, pd.DataFrame],
+    names: tuple[str, ...],
+) -> dict[str, pd.DataFrame]:
+    merged: dict[str, pd.DataFrame] = {}
+    for name in names:
+        keys = FRAME_UPSERT_KEYS[name]
+        df = frames[name]
+        if df is not None and not df.empty:
+            merged[name] = cache.upsert(name, df, keys)
+            continue
+        existing = cache.load(name)
+        merged[name] = existing if existing is not None else df
+    return merged
+
+
 def refresh_universe_resilient(
     symbols: list[str] | tuple[str, ...],
     lookback_bars: int = FULL_LOOKBACK_BARS,
     cache: ParquetCache | None = None,
-) -> dict[str, pd.DataFrame]:
-    client = ResilientPublicClient()
+    timeout_s: float = 20.0,
+    max_retries: int = 4,
+) -> dict[str, Any]:
+    client = ResilientPublicClient(timeout_s=timeout_s, max_retries=max_retries)
     cached = {name: (cache.load(name) if cache is not None else None) for name in FRAME_UPSERT_KEYS}
     klines, premium, funding, metrics = [], [], [], []
     errors: list[str] = []
@@ -662,7 +754,6 @@ def refresh_universe_resilient(
     cached_klines = cached["klines_4h"]
     if not klines and (cached_klines is None or cached_klines.empty):
         raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
-    dvol = client.fetch_dvol(start_ms=dvol_incremental_start_ms(cached["dvol"]))
     fresh = {
         "klines_4h": _concat_or_empty(
             klines,
@@ -671,21 +762,22 @@ def refresh_universe_resilient(
         "premium_4h": _concat_or_empty(premium, ["open_time", "symbol", "close"]),
         "funding": _concat_or_empty(funding, ["funding_time", "symbol", "funding_rate"]),
         "metrics_4h": _concat_or_empty(metrics, ["open_time", "symbol", "sum_open_interest"]),
-        "dvol": dvol if dvol is not None else pd.DataFrame(columns=["open_time", "btc_dvol_close"]),
         "errors": errors,
     }
     if cache is None:
         if not klines:
             raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
+        dvol, dvol_status = _fetch_dvol_preserving_cache(client, cached["dvol"])
+        fresh["dvol"] = dvol
+        fresh["dvol_status"] = dvol_status
         return fresh
+    # Persist primary 38-pair OHLCV/funding before the secondary Deribit call so a
+    # DVOL failure cannot discard bars that already downloaded successfully.
     merged: dict[str, pd.DataFrame] = {"errors": errors}
-    for name, keys in FRAME_UPSERT_KEYS.items():
-        df = fresh[name]
-        if df is not None and not df.empty:
-            merged[name] = cache.upsert(name, df, keys)
-            continue
-        existing = cache.load(name)
-        merged[name] = existing if existing is not None else df
+    merged.update(_upsert_frames(cache, fresh, PRIMARY_FRAME_NAMES))
     if merged["klines_4h"] is None or merged["klines_4h"].empty:
         raise RuntimeError("No public 4H klines fetched: " + "; ".join(errors[:8]))
+    dvol, dvol_status = _fetch_dvol_preserving_cache(client, cache.load("dvol"))
+    merged.update(_upsert_frames(cache, {"dvol": dvol}, ("dvol",)))
+    merged["dvol_status"] = dvol_status
     return merged
