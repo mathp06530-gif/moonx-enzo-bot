@@ -152,6 +152,19 @@ class PublicMarketDataClient:
             out["metrics_4h"] = cached if cached is not None else pd.DataFrame(
                 columns=["open_time", "symbol", "sum_open_interest"]
             )
-        dvol = self.fetch_dvol()
-        out["dvol"] = self.cache.upsert("dvol", dvol, ["open_time"])
+        try:
+            dvol = self.fetch_dvol()
+            if dvol is None or dvol.empty:
+                raise RuntimeError("Deribit DVOL fetch returned no rows")
+            out["dvol"] = self.cache.upsert("dvol", dvol, ["open_time"])
+        except Exception as exc:
+            cached = self.cache.load("dvol")
+            print(
+                "PAPER TRADING Deribit DVOL unavailable; preserving freshly fetched "
+                f"OHLCV/funding and carrying forward last cached DVOL error={exc}",
+                flush=True,
+            )
+            out["dvol"] = cached if cached is not None else pd.DataFrame(
+                columns=["open_time", "btc_dvol_close"]
+            )
         return out

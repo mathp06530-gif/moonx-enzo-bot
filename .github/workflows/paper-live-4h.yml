@@ -71,6 +71,8 @@ jobs:
           import json
           from pathlib import Path
 
+          from superfusion.live.bars import assert_last_bar_matches_latest_closed
+
           feed = json.loads(Path("paper_live/paper_live_state.json").read_text())
           radar = feed.get("top2_radar") or {}
           print(
@@ -89,6 +91,11 @@ jobs:
               raise SystemExit("V7 provenance is missing a trained ml_ensemble")
           if not Path("paper_live/v4_ensemble.joblib").exists():
               raise SystemExit("Missing paper_live/v4_ensemble.joblib after the 4H step")
+          expected_bar = assert_last_bar_matches_latest_closed(feed.get("last_bar_utc"))
+          print(
+              "PAPER TRADING last_bar_utc check last_bar_utc=%s expected=%s"
+              % (feed.get("last_bar_utc"), expected_bar)
+          )
           PY
 
       - name: Publish paper-live-state only

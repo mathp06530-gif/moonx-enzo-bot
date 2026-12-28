@@ -58,6 +58,8 @@ python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cach
 python scripts/run_paper_live_4h.py --state-dir paper_live --cache-dir data/cache --reset-state
 ```
 
+Deribit DVOL is a secondary feed: retries/timeouts run after the 38-pair OHLCV and funding download, and a DVOL outage carries forward the last cached DVOL value instead of rolling the whole dataset back to a stale cache. After each live step, `last_bar_utc` must equal the latest closed 4H bar (`00:00`, `04:00`, `08:00`, `12:00`, `16:00`, `20:00` UTC); a missed bar fails the workflow instead of exiting green. A rerun on the same already-processed bar is valid when `last_bar_utc` already matches that close.
+
 `workflow_dispatch` accepts `reset_state=true` to wipe prior paper-live state and start the V7 champion cleanly at `346.00 €`. After this upgrade lands on `main`, run that reset once so the old SF5 books are not mixed with V7.
 
 Scheduled workflows start after this workflow is on the default branch.

@@ -11,7 +11,11 @@ import pandas as pd
 from superfusion.constants import DAY_MS, FOUR_H_MS, MIN_ADV_USD
 from superfusion.data.cache import ParquetCache
 from superfusion.data.fixtures import write_fixtures
-from superfusion.data.venues import refresh_universe_resilient
+from superfusion.data.venues import (
+    DVOL_STATUS_FRESH,
+    latest_closed_4h_open_ms,
+    refresh_universe_resilient,
+)
 from superfusion.universe import UNIVERSE_40, symbol_index
 
 
@@ -34,6 +38,7 @@ class MarketData:
     sym_to_idx: dict[str, int]
     taker_buy_qvol: np.ndarray | None = None
     qvol_lag1: np.ndarray | None = None
+    dvol_status: str = DVOL_STATUS_FRESH
 
     @property
     def n_t(self) -> int:
@@ -188,17 +193,38 @@ def load_market_data(
             used = sorted(frames["klines_4h"]["symbol"].unique())
         return build_market_from_frames(frames, symbols=used)
     cache = ParquetCache(cache_dir)
+    dvol_status = DVOL_STATUS_FRESH
     if refresh:
         try:
             # Incremental: reuse cached history and append only newly closed bars.
-            refresh_universe_resilient(symbols, cache=cache)
-        except Exception:
-            # Fall back to cache if public APIs are unreachable.
-            if cache.load("klines_4h") is None:
+            refreshed = refresh_universe_resilient(
+                symbols,
+                cache=cache,
+                timeout_s=timeout_s,
+                max_retries=max_retries,
+            )
+            dvol_status = str(refreshed.get("dvol_status") or DVOL_STATUS_FRESH)
+        except Exception as exc:
+            cached_klines = cache.load("klines_4h")
+            if cached_klines is None or cached_klines.empty:
                 raise
+            last_cached_open = int(pd.to_numeric(cached_klines["open_time"], errors="coerce").max())
+            expected_open = latest_closed_4h_open_ms()
+            print(
+                "PAPER TRADING market refresh failed; cache fallback is allowed only when "
+                f"cached klines already include the latest closed 4H bar error={exc}",
+                flush=True,
+            )
+            if last_cached_open < expected_open:
+                raise RuntimeError(
+                    "PAPER TRADING refresh failed and cached klines are stale: "
+                    f"cached_last_open_ms={last_cached_open} expected_open_ms={expected_open}"
+                ) from exc
     frames = load_cached_frames(cache_dir)
     present = [s for s in symbols if s in set(frames["klines_4h"]["symbol"])]
-    return build_market_from_frames(frames, symbols=present)
+    market = build_market_from_frames(frames, symbols=present)
+    market.dvol_status = dvol_status
+    return market
 
 
 def eligible_mask(adv_row: np.ndarray, min_adv: float = MIN_ADV_USD) -> np.ndarray:
