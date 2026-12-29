@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "paper_only": true,
-  "updated_at_utc": "2026-12-29T20:03:09Z",
+  "updated_at_utc": "2026-12-29T22:08:10Z",
   "last_bar_utc": "2026-12-29T20:00:00Z",
   "created_utc": "2026-12-27T15:40:17Z",
   "recent_4h_events": [
@@ -1960,5 +1960,5 @@
   },
   "e4_weight_configurable": true,
   "leakfree": "PA_lag1 + qvol_lag1",
-  "dvol_status": "cached_carry_forward"
+  "dvol_status": "fresh"
 }
